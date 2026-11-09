@@ -24,6 +24,11 @@ reduced rank P-spline random regression variance matrix
 This function provides the variance matrix and derivatives for
 a random regression P-spline where the linear components require a
 reduced rank formulation.
+
+The reduced rank variance matrix is singular by construction, and
+\code{asreml} requires a positive definite variance structure, so a
+small constant, \code{0.001} times the identity, is added to it.  This
+does not affect the derivatives.
 }
 \author{
 Ari Verbyla (arunas.verbyla at adelaide.edu.au)

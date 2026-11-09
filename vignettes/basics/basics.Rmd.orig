@@ -5,7 +5,7 @@
 -->
 
 ```{r setup, include = FALSE, purl = FALSE}
-knitr::opts_chunk$set(collapse = TRUE, comment = "##", fig.path = "basics/figures/",
+knitr::opts_chunk$set(collapse = TRUE, comment = "##", error = FALSE, fig.path = "basics/figures/",
                       dev = "png", dpi = 150, fig.width = 7, fig.height = 4.5)
 ```
 

@@ -6,6 +6,11 @@
 ##' a random regression P-spline where the linear components require a
 ##' reduced rank formulation.
 ##'
+##' The reduced rank variance matrix is singular by construction, and
+##' \code{asreml} requires a positive definite variance structure, so a
+##' small constant, \code{0.001} times the identity, is added to it.  This
+##' does not affect the derivatives.
+##'
 ##' @title Reduced rank P-spline random regression variance matrix
 ##' @param order the size of the full matrix of basis functions.
 ##' @param kappa the vector of parameters for the variance matrix.
@@ -30,7 +35,9 @@ r4spline <- function(order, kappa) {
     Bs22 <- beta * sig22
     var.cond <- diag(c(sig22, rep(kappa[order+1], order-2)))
     dG <- vector("list", length=order+1)
-    G <- Kb %*% Lub %*% var.cond %*% t(Lub) %*% t(Kb) ## + 0.001*diag(order)
+    ## singular by construction; a small ridge makes it positive definite
+    ## for asreml (as in the version used to fit the paper's model 6)
+    G <- Kb %*% Lub %*% var.cond %*% t(Lub) %*% t(Kb) + 0.001*diag(order)
     kk <- 1
 ####################  k
     dKb  <- rbind(cbind(t(kb), t(beta)), matrix(0, order1, order))

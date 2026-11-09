@@ -1,0 +1,310 @@
+library(asreml)
+library(splinetools)
+library(ggplot2)
+asreml.options(Cfixed = TRUE, extra = 3, ai.sing = TRUE)
+data(grainfill, package = "splinetools")
+grainfill$dsm <- grainfill$ds - mean(grainfill$ds)   # mean centred
+
+
+
+ggplot(grainfill, aes(x = dc, y = gf, group = Plot)) +
+  geom_line(alpha = 0.3) +
+  labs(x = "degree days", y = "grain fill (ear weight)")
+
+myds <- sort(unique(grainfill$ds))
+mydsm <- sort(unique(grainfill$dsm))
+mydc <- sort(unique(grainfill$dc))
+
+## Tensor B-spline surface: time, run and range
+Bs.dd <- Bspline(myds, 0, 1, 5, 3, xname = "ds")$Bs
+Bs.ru <- Bspline(sort(unique(grainfill$run)), 1, 28, 14, 3, xname = "run")$Bs
+Bs.ra <- Bspline(sort(unique(grainfill$range)), 1, 6, 3, 3, xname = "range")$Bs
+
+## Residual variance over time (used by varhet)
+Bs.vh <- as.matrix(Bspline(mydc, 0, 1207, 3, 3, xname = "dc")$Bs[, -1])
+
+## P-splines (6 knots, cubic, second differences) on scaled and centred time
+Ps.obj <- Pspline(myds, min(myds), max(myds), nknots = 6, 3, 2, xname = "ds")
+Zsp <- Ps.obj$Zs
+Psm.obj <- Pspline(mydsm, min(mydsm), max(mydsm), nknots = 6, 3, 2, xname = "dsm")
+Zsmp <- Psm.obj$Zs
+
+
+
+fm <- asreml(gf ~ 1 + ds,
+             random = ~ mbf(zs) + Gen + Gen:ds + Gen:mbf(zs) + Gen:dfac +
+               at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+               mbf(ds) + mbf(ru) + mbf(ra) +
+               mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+               mbf(ds):mbf(ru):mbf(ra),
+             residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                              rep("V", dim(Bs.vh)[2]),
+                              rep("P", dim(Bs.vh)[2])):Plot,
+             mbf = list(zs = list(key = c("ds", "ds"), cov = "Zsp"),
+                        ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+                        ru = list(key = c("run", "run"), cov = "Bs.ru"),
+                        ra = list(key = c("range", "range"), cov = "Bs.ra")),
+             data = grainfill, maxit = 50, workspace = "10Gb")
+
+fmm <- asreml(gf ~ 1 + dsm,
+              random = ~ mbf(zs) + Gen + Gen:dsm + Gen:mbf(zs) + Gen:dfac +
+                at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+                mbf(ds) + mbf(ru) + mbf(ra) +
+                mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+                mbf(ds):mbf(ru):mbf(ra),
+              residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                               rep("V", dim(Bs.vh)[2]),
+                               rep("P", dim(Bs.vh)[2])):Plot,
+              mbf = list(zs = list(key = c("dsm", "dsm"), cov = "Zsmp"),
+                         ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+                         ru = list(key = c("run", "run"), cov = "Bs.ru"),
+                         ra = list(key = c("range", "range"), cov = "Bs.ra")),
+              data = grainfill, maxit = 50, workspace = "10Gb")
+
+tstart <- function(sv, indep, slope) {
+  gam <- sv$vparameters
+  gam$Value[gam$Constraint == "B"] <- 0.1
+  gam$Constraint[gam$Constraint == "B"] <- "P"
+  vc <- summary(indep)$varcomp
+  str.name <- paste0("Gen+Gen:", slope, "!corh(2)_")
+  gam$Value[gam$Component == paste0(str.name, 1)] <- vc["Gen", "component"]
+  gam$Value[gam$Component == paste0(str.name, 2)] <- vc[paste0("Gen:", slope), "component"]
+  gam
+}
+
+fmt.call <- quote(asreml(gf ~ 1 + ds,
+  random = ~ mbf(zs) + str(~ Gen + Gen:ds, ~ corh(2):id(Gen)) +
+    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
+    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+    mbf(ds):mbf(ru):mbf(ra),
+  residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                   rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
+  mbf = list(zs = list(key = c("ds", "ds"), cov = "Zsp"),
+             ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+             ru = list(key = c("run", "run"), cov = "Bs.ru"),
+             ra = list(key = c("range", "range"), cov = "Bs.ra")),
+  data = grainfill, maxit = 50, workspace = "10Gb"))
+
+fmt.sv <- eval(as.call(c(as.list(fmt.call), start.values = TRUE,
+                         G.param = quote(fm$G.param), R.param = quote(fm$R.param))))
+gam.t <- tstart(fmt.sv, fm, "ds")
+fmt <- eval(as.call(c(as.list(fmt.call), G.param = quote(gam.t), R.param = quote(gam.t))))
+
+fmtm.call <- quote(asreml(gf ~ 1 + dsm,
+  random = ~ mbf(zs) + str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) +
+    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
+    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+    mbf(ds):mbf(ru):mbf(ra),
+  residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                   rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
+  mbf = list(zs = list(key = c("dsm", "dsm"), cov = "Zsmp"),
+             ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+             ru = list(key = c("run", "run"), cov = "Bs.ru"),
+             ra = list(key = c("range", "range"), cov = "Bs.ra")),
+  data = grainfill, maxit = 50, workspace = "10Gb"))
+
+fmtm.sv <- eval(as.call(c(as.list(fmtm.call), start.values = TRUE,
+                          G.param = quote(fmm$G.param), R.param = quote(fmm$R.param))))
+gam.tm <- tstart(fmtm.sv, fmm, "dsm")
+fmtm <- eval(as.call(c(as.list(fmtm.call), G.param = quote(gam.tm), R.param = quote(gam.tm))))
+
+Asp <- rrbasis(Ps.obj)
+head(Asp, 3)
+
+vc <- summary(fmt)$varcomp
+r <- vc["Gen+Gen:ds!corh(2)!cor", "component"]
+v1 <- vc["Gen+Gen:ds!corh(2)_1", "component"]
+v2 <- vc["Gen+Gen:ds!corh(2)_2", "component"]
+l21 <- r * sqrt(v1 * v2) / v1
+init <- c(rep(0.001, 12), l21, v1, v2 - l21^2 * v1,
+          vc["Gen:mbf(zs)", "component"])
+round(init[13:16], 4)
+
+fmtb.call <- quote(asreml(gf ~ 1 + ds,
+  random = ~ mbf(zs) +
+    Gen:own(mbf(as), "rrspline", init = init,
+            type = c(rep("C", 13), rep("V", 3)),
+            con = c(rep("U", 13), rep("P", 3))) +
+    Gen:dfac + at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+    mbf(ds) + mbf(ru) + mbf(ra) +
+    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+    mbf(ds):mbf(ru):mbf(ra),
+  residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                   rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
+  mbf = list(zs = list(key = c("ds", "ds"), cov = "Zsp"),
+             as = list(key = c("ds", "ds"), cov = "Asp"),
+             ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+             ru = list(key = c("run", "run"), cov = "Bs.ru"),
+             ra = list(key = c("range", "range"), cov = "Bs.ra")),
+  data = grainfill, maxit = 50, workspace = "10Gb"))
+
+fmtb.sv <- eval(as.call(c(as.list(fmtb.call), start.values = TRUE,
+                          G.param = quote(fmt$G.param), R.param = quote(fmt$R.param))))
+gam.tb <- fmtb.sv$vparameters
+gam.tb$Value[gam.tb$Constraint == "B"] <- 0.00001
+gam.tb$Constraint[gam.tb$Constraint == "B"] <- "P"
+fmtb <- eval(as.call(c(as.list(fmtb.call), G.param = quote(gam.tb), R.param = quote(gam.tb))))
+
+Cs <- ncss(myds, 0, 1, xname = "ds")$Zs
+fmcs <- asreml(gf ~ 1,
+               random = ~ str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) + Gen:mbf(cs) +
+                 at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+                 mbf(ds) + mbf(ru) + mbf(ra) +
+                 mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+                 mbf(ds):mbf(ru):mbf(ra),
+               residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                                rep("V", dim(Bs.vh)[2]),
+                                rep("P", dim(Bs.vh)[2])):Plot,
+               mbf = list(cs = list(key = c("ds", "ds"), cov = "Cs"),
+                          ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+                          ru = list(key = c("run", "run"), cov = "Bs.ru"),
+                          ra = list(key = c("range", "range"), cov = "Bs.ra")),
+               data = grainfill, maxit = 50, workspace = "10Gb")
+vcs <- summary(fmcs)$varcomp
+vcs[grep("^Gen", rownames(vcs)), c("component", "bound")]
+
+rc <- vcs["Gen+Gen:dsm!corh(2)!cor", "component"]
+v1 <- vcs["Gen+Gen:dsm!corh(2)_1", "component"]
+v2 <- vcs["Gen+Gen:dsm!corh(2)_2", "component"]
+k <- sign(rc) * sqrt(v1 / v2) - mean(grainfill$ds)   # k for uncentred time
+init.cs <- c(k, rep(0.001, 9), v2, vcs["Gen:mbf(cs)", "component"])
+round(init.cs[c(1, 11, 12)], 4)
+
+## the basis [1, t, Zs(t)] for the NCSS
+Cspl <- cbind.data.frame(ds = Cs$ds, 1, Cs$ds, as.matrix(Cs[, -1]))
+names(Cspl) <- c("ds", paste("ds", 1:11, sep = "."))
+
+fmncss <- asreml(gf ~ 1,
+                 random = ~ Gen:own(mbf(cs), "rrspline", init.cs,
+                                    type = c(rep("C", 10), rep("V", 2)),
+                                    con = c(rep("U", 10), rep("P", 2))) +
+                   Gen:dfac + at(dfac):Rep + at(dfac):Range +
+                   Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
+                   mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+                   mbf(ds):mbf(ru):mbf(ra),
+                 residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                                  rep("V", dim(Bs.vh)[2]),
+                                  rep("P", dim(Bs.vh)[2])):Plot,
+                 mbf = list(cs = list(key = c("ds", "ds"), cov = "Cspl"),
+                            ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+                            ru = list(key = c("run", "run"), cov = "Bs.ru"),
+                            ra = list(key = c("range", "range"), cov = "Bs.ra")),
+                 data = grainfill, maxit = 30, workspace = "10Gb")
+fmncss <- update(fmncss, maxit = 10)
+
+library(stringr)   # used by icREML
+ic <- lmmtools::icREML(list(fm = fm, fmm = fmm, fmt = fmt, fmtm = fmtm,
+                            fmtb = fmtb, fmncss = fmncss))
+ic
+
+vgen <- function(asr) {
+  vc <- summary(asr)$varcomp
+  vc[grep("^Gen(\\+|:ds|:dsm|:mbf|$)", rownames(vc)), c("component", "std.error")]
+}
+lapply(list(fm = fm, fmm = fmm, fmt = fmt, fmtm = fmtm), vgen)
+
+kappa.tb <- summary(fmtb)$varcomp
+kappa.tb <- kappa.tb$component[grep("mbf\\(as\\)", rownames(kappa.tb))]
+Gg <- rrspline(8, kappa.tb)[[1]]
+GgC <- Gg
+GgC[lower.tri(GgC)] <- cov2cor(Gg)[lower.tri(Gg)]
+round(GgC, 2)
+round(solve(Gg), 2)
+
+theta <- gencoef(fmtb, "Gen", "mbf(as)")
+dim(theta)
+tgrid <- seq(0, 1, by = 0.01)
+gen.curves <- rrcurves(theta, Ps.obj, tgrid)
+
+## long format for ggplot: one row per variety and time
+long <- function(curves, x = 1207 * tgrid) {
+  data.frame(Gen = rep(rownames(curves), times = length(x)),
+             dc = rep(x, each = nrow(curves)),
+             value = as.vector(curves))
+}
+
+ggplot(long(gen.curves), aes(x = dc, y = value, group = Gen)) +
+  geom_line(alpha = 0.4) +
+  labs(x = "degree days", y = "variety effect on grain fill")
+
+cf.fixed <- fmtb$coefficients$fixed
+cf.random <- fmtb$coefficients$random
+u.zs <- cf.random[grep("^mbf\\(zs\\)_ds\\.[0-9]+$", rownames(cf.random)), 1]
+u.ds <- cf.random[grep("^mbf\\(ds\\)_ds\\.[0-9]+$", rownames(cf.random)), 1]
+theta.trend <- matrix(c(cf.fixed["(Intercept)", 1], cf.fixed["ds", 1], u.zs),
+                      nrow = 1)
+Bs.grid <- as.matrix(Bspline(tgrid, 0, 1, 5, 3, xname = "ds")$Bs[, -1])
+trend <- as.vector(rrcurves(theta.trend, Ps.obj, tgrid)) +
+  as.vector(Bs.grid %*% u.ds)
+full.curves <- sweep(gen.curves, 2, trend, "+")
+
+ggplot(long(full.curves), aes(x = dc, y = value, group = Gen)) +
+  geom_line(alpha = 0.3) +
+  geom_line(data = data.frame(dc = 1207 * tgrid, value = trend, Gen = "trend"),
+            colour = "red", linewidth = 1) +
+  labs(x = "degree days", y = "grain fill (ear weight)")
+
+gen.rates <- rrcurves(theta, Ps.obj, tgrid, deriv = 1)
+dBs.grid <- as.matrix(Bspline(tgrid, 0, 1, 5, 3, deriv = 1, xname = "ds")$dBs[, -1])
+trend.rate <- as.vector(rrcurves(theta.trend, Ps.obj, tgrid, deriv = 1)) +
+  as.vector(dBs.grid %*% u.ds)
+full.rates <- sweep(gen.rates, 2, trend.rate, "+") / 1207
+
+ggplot(long(full.rates), aes(x = dc, y = value, group = Gen)) +
+  geom_line(alpha = 0.3) +
+  labs(x = "degree days", y = "rate of grain fill (per degree day)")
+
+vc.tb <- summary(fmtb)$varcomp
+alpha.hat <- vc.tb$component[grep("^dfac:Plot!dfac\\.", rownames(vc.tb))]
+Bs.vh.grid <- as.matrix(Bspline(1207 * tgrid, 0, 1207, 3, 3, xname = "dc")$Bs[, -1])
+ggplot(data.frame(dc = 1207 * tgrid,
+                  variance = as.vector(Bs.vh.grid %*% alpha.hat)),
+       aes(x = dc, y = variance)) +
+  geom_line() +
+  labs(x = "degree days", y = "residual variance")
+
+auc.tb <- 1207 * rrarea(theta, Ps.obj)
+head(sort(auc.tb, decreasing = TRUE))
+
+pred.as <- predict(fmtb, classify = "Gen:mbf(as)", only = "Gen:mbf(as)",
+                   vcov = TRUE, simple = TRUE, maxit = 1)
+theta.pred <- matrix(pred.as$pvals$predicted.value, ncol = 8, byrow = TRUE,
+                     dimnames = list(unique(as.character(pred.as$pvals$Gen)), NULL))
+max(abs(theta.pred - theta[rownames(theta.pred), ]))
+
+auc.se <- rrarea(theta.pred, Ps.obj, vcov = as.matrix(pred.as$vcov))
+auc.se$Area <- 1207 * auc.se$Area
+auc.se$se <- 1207 * auc.se$se
+head(auc.se[order(-auc.se$Area), ])
+
+auc.early <- 1207 * rrarea(theta, Ps.obj, lower = 0, upper = 600 / 1207)
+head(sort(auc.early, decreasing = TRUE))
+
+A <- as.matrix(rrbasis(Ps.obj, myds)[, -1])
+Am <- as.matrix(rrbasis(Psm.obj, mydsm)[, -1])
+theta.fm <- gencoef(fm, "Gen", c("", "ds", "mbf(zs)"))
+max(abs(predcoef(fm, "Gen", "ds", myds, A, drop = "Gen:dfac",
+                 pworkspace = "10Gb") - theta.fm))
+
+auc.fm <- 1207 * rrarea(theta.fm, Ps.obj)
+auc.fmm <- 1207 * rrarea(gencoef(fmm, "Gen", c("", "dsm", "mbf(zs)")), Psm.obj)
+auc.fmt <- 1207 * rrarea(predcoef(fmt, "Gen", "ds", myds, A, drop = "Gen:dfac",
+                                  pworkspace = "10Gb"), Ps.obj)
+auc.fmtm <- 1207 * rrarea(predcoef(fmtm, "Gen", "dsm", mydsm, Am, drop = "Gen:dfac",
+                                   pworkspace = "10Gb"), Psm.obj)
+
+theta.cs <- gencoef(fmncss, "Gen", "mbf(cs)")
+ghat <- theta.cs %*% t(as.matrix(Cspl[, -1]))
+auc.ncss <- 1207 * apply(ghat, 1, function(g) area.ncss(QGobj(myds, g)))
+
+gens <- rownames(theta)
+AUC <- data.frame(fm = auc.fm[gens], fmm = auc.fmm[gens], fmt = auc.fmt[gens],
+                  fmtm = auc.fmtm[gens], fmtb = auc.tb[gens],
+                  fmncss = auc.ncss[gens], row.names = gens)
+pairs(AUC, pch = 20, cex = 0.6)
+round(cor(AUC), 3)
+
+AUC.rank <- apply(-AUC, 2, rank)
+head(AUC.rank[order(AUC.rank[, "fmtb"]), ], 20)

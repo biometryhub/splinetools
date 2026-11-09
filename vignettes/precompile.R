@@ -44,10 +44,18 @@ precompile <- function(name, vignette.dir = "vignettes") {
     invisible(out)
 }
 
+## Which vignettes to precompile.  All of them by default; to redo only
+## some, set this before sourcing, e.g.
+##   vignettes.to.build <- "rrsplines"; source("vignettes/precompile.R")
+## (the random regression vignette takes about 15 minutes).
+if (!exists("vignettes.to.build"))
+    vignettes.to.build <- c("basics", "adaptive", "rrsplines")
+
 ## Each vignette starts from a clean workspace, so one cannot depend on
 ## objects (such as Bs or Penalty) left behind by another.
-for (.vignette in c("basics", "adaptive")) {
-    rm(list = setdiff(ls(globalenv()), "precompile"), envir = globalenv())
+for (.vignette in vignettes.to.build) {
+    rm(list = setdiff(ls(globalenv()), c("precompile", "vignettes.to.build", ".vignette")),
+       envir = globalenv())
     precompile(.vignette)
 }
-rm(.vignette)
+rm(.vignette, vignettes.to.build)

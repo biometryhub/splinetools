@@ -7,16 +7,25 @@
 area.ncss(QGobject)
 }
 \arguments{
-\item{QGobject}{An object found using the \code{QGobj} function}
+\item{QGobject}{An object found using the \code{\link{QGobj}} function}
 }
 \value{
-The area under the NCSS
+The area under the NCSS, or if \code{QGobject} contains a
+variance matrix \code{varcov}, a list with the area and its standard
+error \code{se}.
 }
 \description{
 Calculate Area under a NCSS curve
 }
 \details{
-This function calculates the area under the NCSS
+This function calculates the area under a natural cubic smoothing
+spline (NCSS) between its first and last knots.  If \eqn{g_i} are the
+fitted values and \eqn{\gamma_i} the second derivatives at the knots
+\eqn{t_i}, with \eqn{h_i = t_{i+1} - t_i}, the area is exactly
+\deqn{\sum_i h_i (g_i + g_{i+1})/2 - \sum_i h_i^3 (\gamma_i + \gamma_{i+1})/24.}
+Since the \eqn{\gamma_i} are linear in the \eqn{g_i}, the area is a
+linear function of the fitted values, and if a variance matrix for
+them is supplied a standard error is also returned.
 }
 \author{
 Ari Verbyla (arunas.verbyla at adelaide.edu.au)

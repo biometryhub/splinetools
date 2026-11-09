@@ -1,0 +1,849 @@
+<!--
+  SOURCE FILE for the "splinetools random regression splines" vignettes
+  (HTML and PDF).  Edit THIS file, then run vignettes/precompile.R (needs
+  asreml) to regenerate rrsplines.md and the figures.  Do not edit
+  rrsplines.md by hand.  The text follows Verbyla and Rebetzke,
+  "Random regression splines for modelling longitudinal data: an
+  invariant formulation".
+-->
+
+
+
+# Introduction
+
+In plant and animal breeding, some traits are observed over time (or
+another continuous variable), and it is then of interest to model
+genetic effects over time.  This is often termed *random regression*
+[@LairdWare82].  Rather than polynomials, splines can capture
+curvature in a less rigid and more data driven way.  @vckw99 proposed
+using the mixed model form of the natural cubic smoothing spline with
+random intercepts and slopes and a random curvature term with a single
+variance component: a *random regression spline*.
+
+The form of random regression spline usually fitted has two faults.
+Firstly, it is not invariant to a change of the basis functions that
+specify the mixed model form of the spline [@wcgt98].  Secondly, even
+when this invariance is incorporated, the model is not consistent with
+the penalty of the original spline.  Verbyla and Rebetzke present a
+formulation that is invariant to translation of time and to a change
+of basis, and that is consistent with the spline penalty, for both
+P-splines and natural cubic smoothing splines (NCSS).
+
+This vignette shows how these models are fitted using ASReml-R and
+`splinetools`, using the grain fill example of that paper, and how
+quantities of interest are then calculated for every variety: the
+fitted curves, their rates of change, and the area under each curve.
+
+# The grain fill data
+
+An experiment was conducted to examine the genetic basis of grain
+filling in wheat as a function of degree days (the time variable).
+The trial had 28 runs and 6 ranges, and 128 varieties, 40 with 2
+replicates and 88 with only 1, in a partially replicated design.  A
+random sample of plants was taken from each plot at each of 11 times,
+and the grain fill (ear weight) determined.  A full description is
+given in @DeFaverietal23.  The data are available in `splinetools` as
+`grainfill`; degree days are in `dc` (0 to 1207), and scaled to
+$[0, 1]$ in `ds`.
+
+
+``` r
+library(asreml)
+library(splinetools)
+library(ggplot2)
+asreml.options(Cfixed = TRUE, extra = 3, ai.sing = TRUE)
+data(grainfill, package = "splinetools")
+grainfill$dsm <- grainfill$ds - mean(grainfill$ds)   # mean centred
+```
+
+
+
+
+``` r
+ggplot(grainfill, aes(x = dc, y = gf, group = Plot)) +
+  geom_line(alpha = 0.3) +
+  labs(x = "degree days", y = "grain fill (ear weight)")
+```
+
+```{r data-plot, echo = FALSE, purl = FALSE, out.width = "85%", fig.cap = "Grain fill against degree days for all plots."}
+knitr::include_graphics("rrsplines/figures/data-plot-1.png")
+```
+
+The aim is to model the variety effects on grain fill as a function of
+degree days (Figure \@ref(fig:data-plot)), to investigate differences
+between varieties.
+
+# The linear mixed model
+
+The model is a linear mixed model
+\begin{equation}
+  \mathbf{y} = \mathbf{X}\boldsymbol{\tau} + \mathbf{Z}_g\mathbf{u}_g
+  + \mathbf{Z}_o\mathbf{u}_o + \mathbf{e}
+  (\#eq:lmm)
+\end{equation}
+where $\mathbf{u}_g$ are the genetic (variety) effects, which are the
+primary focus, $\mathbf{u}_o$ are other random effects and
+$\mathbf{e}$ is the residual.  The variety effect for variety $i$ at
+time $t$, $u_{gi}(t)$, is modelled as a curve, and the models below
+differ in how.
+
+The other terms are the same in all the models.  The design has a
+Block (replicate) effect; a separate Block variance is fitted at each
+time (`at(dfac):Rep`), and similarly for Range.  Smooth trends over
+time in the plots, and a smooth surface over run, range and time, are
+modelled by a three-dimensional random tensor product of cubic
+B-splines, with 14, 3 and 5 knots for run, range and time [following
+@RAetal18].  There is a Plot effect and a smooth Plot by time term.
+The residual variance changes smoothly over time through a cubic
+B-spline with 3 knots: the `varhet` function in `splinetools`, used
+with `own`, makes the residual variance at time $t$ equal to
+$\mathbf{b}(t)^T\boldsymbol{\alpha}$, and the basis is passed to it
+through an object that **must be called `Bs.vh`**.
+
+
+``` r
+myds <- sort(unique(grainfill$ds))
+mydsm <- sort(unique(grainfill$dsm))
+mydc <- sort(unique(grainfill$dc))
+
+## Tensor B-spline surface: time, run and range
+Bs.dd <- Bspline(myds, 0, 1, 5, 3, xname = "ds")$Bs
+Bs.ru <- Bspline(sort(unique(grainfill$run)), 1, 28, 14, 3, xname = "run")$Bs
+Bs.ra <- Bspline(sort(unique(grainfill$range)), 1, 6, 3, 3, xname = "range")$Bs
+
+## Residual variance over time (used by varhet)
+Bs.vh <- as.matrix(Bspline(mydc, 0, 1207, 3, 3, xname = "dc")$Bs[, -1])
+
+## P-splines (6 knots, cubic, second differences) on scaled and centred time
+Ps.obj <- Pspline(myds, min(myds), max(myds), nknots = 6, 3, 2, xname = "ds")
+Zsp <- Ps.obj$Zs
+Psm.obj <- Pspline(mydsm, min(mydsm), max(mydsm), nknots = 6, 3, 2, xname = "dsm")
+Zsmp <- Psm.obj$Zs
+```
+
+# Invariance
+
+## Translation invariance
+
+A linear random regression is
+$u_{gi}(t) = \tau_{0i} + \tau_{1i}t$, where the intercepts and slopes
+have a common $2\times 2$ variance matrix $\mathbf{G}_{rr}$.  A model
+often fitted takes $\mathbf{G}_{rr}$ to be diagonal.  But if the
+origin is changed to $t_0$,
+$$
+  u_{gi}(t) = \tau_{0i} + \tau_{1i}(t - t_0) =
+  (\tau_{0i} - \tau_{1i}t_0) + \tau_{1i}t
+$$
+and the new intercept $\tau_{0i} - \tau_{1i}t_0$ is correlated with the
+slope.  So a diagonal $\mathbf{G}_{rr}$ on one time scale is not
+diagonal on another, and fitting the "same" model with a different
+origin gives a different fit.  If $\mathbf{G}_{rr}$ is unstructured,
+the fit does not depend on the origin: the model is *translation
+invariant*.
+
+## Invariance to a change of basis
+
+In the mixed model form of a P-spline, the curve of variety $i$ at the
+times is
+$\boldsymbol{\alpha}_i = \mathbf{X}_s\boldsymbol{\tau}_{si} +
+\mathbf{Z}_s\mathbf{u}_{si}$, where $\mathbf{X}_s$ spans the linear
+functions, and the penalty is $\lambda\,\mathbf{u}_{si}^T\mathbf{u}_{si}$.
+The matrix $\mathbf{Z}_s$ is not unique: any
+$\mathbf{Z}_{s1} = \mathbf{Z}_s + \mathbf{X}_s\mathbf{B}_s$ gives the
+same penalty, and
+$\mathbf{X}_s\boldsymbol{\tau}_{si} + \mathbf{Z}_{s1}\mathbf{u}_{si}
+= \mathbf{X}_s(\boldsymbol{\tau}_{si} + \mathbf{B}_s\mathbf{u}_{si}) +
+\mathbf{Z}_s\mathbf{u}_{si}$.  As for translation, the fit does not
+depend on the choice of basis only if $\boldsymbol{\tau}_{si}$ and
+$\mathbf{u}_{si}$ are allowed to be correlated.
+
+## The fully invariant model
+
+With both $\boldsymbol{\tau}_{si}$ and $\mathbf{u}_{si}$ random, the
+fully invariant random regression P-spline has variance matrix
+\begin{equation}
+  \mathbf{G}_g =
+  \begin{bmatrix} \mathbf{G}_{rr} & \mathbf{G}_{rs}  \\
+    \mathbf{G}_{sr} & \lambda^{-1} \mathbf{I} + \mathbf{G}_{sr}
+    \mathbf{G}_{rr}^{-1} \mathbf{G}_{rs}\end{bmatrix},
+  \qquad
+  \mathbf{G}_g^{-1} =
+  \begin{bmatrix} \mathbf{G}^{rr} & \mathbf{G}^{rs}  \\
+    \mathbf{G}^{sr} & \lambda \mathbf{I} \end{bmatrix}
+  (\#eq:vm)
+\end{equation}
+with $\mathbf{G}_{rr}$ and $\mathbf{G}_{rs}$ unstructured.  The lower
+block of the inverse, $\lambda\mathbf{I}$, is the original P-spline
+penalty.  Equivalently, $\boldsymbol{\tau}_{si} \sim
+N(\mathbf{0}, \mathbf{G}_{rr})$ and, given $\boldsymbol{\tau}_{si}$,
+$\mathbf{u}_{si}$ has mean $\mathbf{B}_{sr}\boldsymbol{\tau}_{si}$,
+$\mathbf{B}_{sr} = \mathbf{G}_{sr}\mathbf{G}_{rr}^{-1}$, and variance
+$\lambda^{-1}\mathbf{I}$.  For the NCSS, $\lambda\mathbf{I}$ is replaced
+by $\lambda\mathbf{G}_s^{-1}$.
+
+To keep $\mathbf{G}_g$ positive definite during estimation it is
+parameterised as
+\begin{equation}
+  \mathbf{G}_g =
+  \begin{bmatrix} \mathbf{I} & \mathbf{0} \\ \mathbf{B}_{sr} & \mathbf{I} \end{bmatrix}
+  \begin{bmatrix} \mathbf{L}_{rr}\mathbf{D}_{rr}\mathbf{L}_{rr}^T & \mathbf{0} \\
+    \mathbf{0} & \lambda^{-1}\mathbf{I} \end{bmatrix}
+  \begin{bmatrix} \mathbf{I} & \mathbf{B}_{sr}^T \\ \mathbf{0} & \mathbf{I} \end{bmatrix}
+  (\#eq:Chol)
+\end{equation}
+where $\mathbf{L}_{rr}$ is unit lower triangular and $\mathbf{D}_{rr}$
+diagonal (a modified Cholesky decomposition of $\mathbf{G}_{rr}$).  The
+regression coefficients in $\mathbf{B}_{sr}$ and $\mathbf{L}_{rr}$ are
+unbounded, and $\mathbf{G}_g$ is positive definite if the diagonal of
+$\mathbf{D}_{rr}$ and $\lambda^{-1}$ are positive.  The `rrspline`
+function in `splinetools` provides this variance matrix and its
+derivatives for `own`.  With 8 basis functions there are
+$2 \times 6 = 12$ regression coefficients in $\mathbf{B}_{sr}$, then
+$l_{21}$, $d_1$, $d_2$ and $\lambda^{-1}$: 16 parameters.
+
+If the intercepts and slopes are perfectly correlated, $\tau_{0i} =
+k\tau_{1i}$ and $\mathbf{G}_{rr} = g_{11}\mathbf{k}_b\mathbf{k}_b^T$ with
+$\mathbf{k}_b = (k, 1)^T$ has rank 1.  `rrspline` then uses a reduced
+rank form, with parameters $k$, the regressions of $\mathbf{u}_{si}$ on
+the slope, $g_{11}$ and $\lambda^{-1}$.  It chooses the form from the
+number of parameters: $2q$ for full rank, $q + 1$ for reduced rank,
+where $q$ is the number of basis functions.
+
+# Fitting the models
+
+Six models are fitted for the variety curves (Table
+\@ref(tab:models)).  For models 2 and 4 degree days are mean centred;
+otherwise they are on $[0, 1]$.
+
+
+
+Table: (\#tab:models) Models for the variety curves, and whether each is invariant to translation and to a change of basis.
+
+| Model|Name   |Time    |Translation |Basis |Spline   |
+|-----:|:------|:-------|:-----------|:-----|:--------|
+|     1|fm     |[0, 1]  |No          |No    |P-spline |
+|     2|fmm    |centred |No          |No    |P-spline |
+|     3|fmt    |[0, 1]  |Yes         |No    |P-spline |
+|     4|fmtm   |centred |Yes         |No    |P-spline |
+|     5|fmtb   |[0, 1]  |Yes         |Yes   |P-spline |
+|     6|fmncss |[0, 1]  |Yes         |Yes   |NCSS     |
+
+
+
+## Models 1 and 2: independent effects
+
+The intercepts, slopes and P-spline effects are independent
+(`Gen + Gen:ds + Gen:mbf(zs)`).  A `Gen:dfac` term allows for variety
+by time effects not captured by the curves.  Model 2 is the same model
+with centred time.
+
+
+``` r
+fm <- asreml(gf ~ 1 + ds,
+             random = ~ mbf(zs) + Gen + Gen:ds + Gen:mbf(zs) + Gen:dfac +
+               at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+               mbf(ds) + mbf(ru) + mbf(ra) +
+               mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+               mbf(ds):mbf(ru):mbf(ra),
+             residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                              rep("V", dim(Bs.vh)[2]),
+                              rep("P", dim(Bs.vh)[2])):Plot,
+             mbf = list(zs = list(key = c("ds", "ds"), cov = "Zsp"),
+                        ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+                        ru = list(key = c("run", "run"), cov = "Bs.ru"),
+                        ra = list(key = c("range", "range"), cov = "Bs.ra")),
+             data = grainfill, maxit = 50, workspace = "10Gb")
+
+fmm <- asreml(gf ~ 1 + dsm,
+              random = ~ mbf(zs) + Gen + Gen:dsm + Gen:mbf(zs) + Gen:dfac +
+                at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+                mbf(ds) + mbf(ru) + mbf(ra) +
+                mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+                mbf(ds):mbf(ru):mbf(ra),
+              residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                               rep("V", dim(Bs.vh)[2]),
+                               rep("P", dim(Bs.vh)[2])):Plot,
+              mbf = list(zs = list(key = c("dsm", "dsm"), cov = "Zsmp"),
+                         ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+                         ru = list(key = c("run", "run"), cov = "Bs.ru"),
+                         ra = list(key = c("range", "range"), cov = "Bs.ra")),
+              data = grainfill, maxit = 50, workspace = "10Gb")
+```
+
+## Models 3 and 4: translation invariant
+
+The intercepts and slopes are correlated, using a `str` term with a
+`corh(2)` structure.  Good starting values help: they are formed with
+`start.values = TRUE`, the variances of the intercepts and slopes are
+set to the estimates from models 1 and 2, and parameters at the
+boundary are freed.  The small function `tstart` does this for either
+time scale.
+
+
+``` r
+tstart <- function(sv, indep, slope) {
+  gam <- sv$vparameters
+  gam$Value[gam$Constraint == "B"] <- 0.1
+  gam$Constraint[gam$Constraint == "B"] <- "P"
+  vc <- summary(indep)$varcomp
+  str.name <- paste0("Gen+Gen:", slope, "!corh(2)_")
+  gam$Value[gam$Component == paste0(str.name, 1)] <- vc["Gen", "component"]
+  gam$Value[gam$Component == paste0(str.name, 2)] <- vc[paste0("Gen:", slope), "component"]
+  gam
+}
+```
+
+
+``` r
+fmt.call <- quote(asreml(gf ~ 1 + ds,
+  random = ~ mbf(zs) + str(~ Gen + Gen:ds, ~ corh(2):id(Gen)) +
+    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
+    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+    mbf(ds):mbf(ru):mbf(ra),
+  residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                   rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
+  mbf = list(zs = list(key = c("ds", "ds"), cov = "Zsp"),
+             ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+             ru = list(key = c("run", "run"), cov = "Bs.ru"),
+             ra = list(key = c("range", "range"), cov = "Bs.ra")),
+  data = grainfill, maxit = 50, workspace = "10Gb"))
+
+fmt.sv <- eval(as.call(c(as.list(fmt.call), start.values = TRUE,
+                         G.param = quote(fm$G.param), R.param = quote(fm$R.param))))
+gam.t <- tstart(fmt.sv, fm, "ds")
+fmt <- eval(as.call(c(as.list(fmt.call), G.param = quote(gam.t), R.param = quote(gam.t))))
+```
+
+
+``` r
+fmtm.call <- quote(asreml(gf ~ 1 + dsm,
+  random = ~ mbf(zs) + str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) +
+    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
+    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+    mbf(ds):mbf(ru):mbf(ra),
+  residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                   rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
+  mbf = list(zs = list(key = c("dsm", "dsm"), cov = "Zsmp"),
+             ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+             ru = list(key = c("run", "run"), cov = "Bs.ru"),
+             ra = list(key = c("range", "range"), cov = "Bs.ra")),
+  data = grainfill, maxit = 50, workspace = "10Gb"))
+
+fmtm.sv <- eval(as.call(c(as.list(fmtm.call), start.values = TRUE,
+                          G.param = quote(fmm$G.param), R.param = quote(fmm$R.param))))
+gam.tm <- tstart(fmtm.sv, fmm, "dsm")
+fmtm <- eval(as.call(c(as.list(fmtm.call), G.param = quote(gam.tm), R.param = quote(gam.tm))))
+```
+
+## Model 5: the fully invariant random regression P-spline
+
+The basis $[1, t, \mathbf{Z}_s(t)]$ is formed by `rrbasis` and fitted
+as `Gen:own(mbf(as), "rrspline", ...)`.  Starting values come from
+model 3: if the variances of the intercepts and slopes are $v_1$ and
+$v_2$ with correlation $r$, then $l_{21} = r\sqrt{v_1 v_2}/v_1$,
+$d_1 = v_1$ and $d_2 = v_2 - l_{21}^2 v_1$, and $\lambda^{-1}$ starts at
+the `Gen:mbf(zs)` variance.  The regression coefficients start near
+zero.
+
+
+``` r
+Asp <- rrbasis(Ps.obj)
+head(Asp, 3)
+##           ds ds.1       ds.2       ds.3        ds.4        ds.5        ds.6
+## 1 0.00000000    1 0.00000000 -0.1666667  0.05952381  0.23809524  0.26190476
+## 2 0.05799503    1 0.05799503 -0.2495106 -0.16079793  0.06549099  0.14453387
+## 3 0.15658658    1 0.15658658 -0.2663843 -0.46632957 -0.22793624 -0.05499665
+##         ds.7       ds.8
+## 1 0.19047619 0.08333333
+## 2 0.12488657 0.05916874
+## 3 0.01338423 0.01808893
+
+vc <- summary(fmt)$varcomp
+r <- vc["Gen+Gen:ds!corh(2)!cor", "component"]
+v1 <- vc["Gen+Gen:ds!corh(2)_1", "component"]
+v2 <- vc["Gen+Gen:ds!corh(2)_2", "component"]
+l21 <- r * sqrt(v1 * v2) / v1
+init <- c(rep(0.001, 12), l21, v1, v2 - l21^2 * v1,
+          vc["Gen:mbf(zs)", "component"])
+round(init[13:16], 4)
+## [1] 3.2251 0.4302 1.4058 1.0144
+```
+
+
+``` r
+fmtb.call <- quote(asreml(gf ~ 1 + ds,
+  random = ~ mbf(zs) +
+    Gen:own(mbf(as), "rrspline", init = init,
+            type = c(rep("C", 13), rep("V", 3)),
+            con = c(rep("U", 13), rep("P", 3))) +
+    Gen:dfac + at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+    mbf(ds) + mbf(ru) + mbf(ra) +
+    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+    mbf(ds):mbf(ru):mbf(ra),
+  residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                   rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
+  mbf = list(zs = list(key = c("ds", "ds"), cov = "Zsp"),
+             as = list(key = c("ds", "ds"), cov = "Asp"),
+             ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+             ru = list(key = c("run", "run"), cov = "Bs.ru"),
+             ra = list(key = c("range", "range"), cov = "Bs.ra")),
+  data = grainfill, maxit = 50, workspace = "10Gb"))
+
+fmtb.sv <- eval(as.call(c(as.list(fmtb.call), start.values = TRUE,
+                          G.param = quote(fmt$G.param), R.param = quote(fmt$R.param))))
+gam.tb <- fmtb.sv$vparameters
+gam.tb$Value[gam.tb$Constraint == "B"] <- 0.00001
+gam.tb$Constraint[gam.tb$Constraint == "B"] <- "P"
+fmtb <- eval(as.call(c(as.list(fmtb.call), G.param = quote(gam.tb), R.param = quote(gam.tb))))
+```
+
+## Model 6: the fully invariant random regression NCSS
+
+For the NCSS, the knots are the 11 times, and $\mathbf{Z}_s$ comes from
+`ncss`.  The translation invariant NCSS (fitted first, on centred
+time) estimates the correlation between intercepts and slopes at the
+boundary, so the reduced rank form is used.  On the centred scale the
+intercepts are $k_c\tau_{1i}$ with $k_c = \pm\sqrt{v_1/v_2}$ (the sign of
+the correlation).  The basis for model 6 uses uncentred time, and since
+$k_c\tau_{1i} + \tau_{1i}(t - \bar{t}) = (k_c - \bar{t})\tau_{1i} +
+\tau_{1i}t$, $k$ is started at $k_c - \bar{t}$.  $g_{11}$ starts at $v_2$
+and $\lambda^{-1}$ at the `Gen:mbf(cs)` variance.  With $q = 11$ basis
+functions, `rrspline` is given $q + 1 = 12$ parameters.
+
+
+``` r
+Cs <- ncss(myds, 0, 1, xname = "ds")$Zs
+fmcs <- asreml(gf ~ 1,
+               random = ~ str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) + Gen:mbf(cs) +
+                 at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+                 mbf(ds) + mbf(ru) + mbf(ra) +
+                 mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+                 mbf(ds):mbf(ru):mbf(ra),
+               residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                                rep("V", dim(Bs.vh)[2]),
+                                rep("P", dim(Bs.vh)[2])):Plot,
+               mbf = list(cs = list(key = c("ds", "ds"), cov = "Cs"),
+                          ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+                          ru = list(key = c("run", "run"), cov = "Bs.ru"),
+                          ra = list(key = c("range", "range"), cov = "Bs.ra")),
+               data = grainfill, maxit = 50, workspace = "10Gb")
+vcs <- summary(fmcs)$varcomp
+vcs[grep("^Gen", rownames(vcs)), c("component", "bound")]
+##                          component bound
+## Gen+Gen:dsm!corh(2)!cor 0.99816324     B
+## Gen+Gen:dsm!corh(2)_1   3.12033258     P
+## Gen+Gen:dsm!corh(2)_2   6.00950847     P
+## Gen:mbf(cs)             0.09717961     P
+
+rc <- vcs["Gen+Gen:dsm!corh(2)!cor", "component"]
+v1 <- vcs["Gen+Gen:dsm!corh(2)_1", "component"]
+v2 <- vcs["Gen+Gen:dsm!corh(2)_2", "component"]
+k <- sign(rc) * sqrt(v1 / v2) - mean(grainfill$ds)   # k for uncentred time
+init.cs <- c(k, rep(0.001, 9), v2, vcs["Gen:mbf(cs)", "component"])
+round(init.cs[c(1, 11, 12)], 4)
+## [1] 0.2707 6.0095 0.0972
+
+## the basis [1, t, Zs(t)] for the NCSS
+Cspl <- cbind.data.frame(ds = Cs$ds, 1, Cs$ds, as.matrix(Cs[, -1]))
+names(Cspl) <- c("ds", paste("ds", 1:11, sep = "."))
+```
+
+
+``` r
+fmncss <- asreml(gf ~ 1,
+                 random = ~ Gen:own(mbf(cs), "rrspline", init.cs,
+                                    type = c(rep("C", 10), rep("V", 2)),
+                                    con = c(rep("U", 10), rep("P", 2))) +
+                   Gen:dfac + at(dfac):Rep + at(dfac):Range +
+                   Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
+                   mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+                   mbf(ds):mbf(ru):mbf(ra),
+                 residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                                  rep("V", dim(Bs.vh)[2]),
+                                  rep("P", dim(Bs.vh)[2])):Plot,
+                 mbf = list(cs = list(key = c("ds", "ds"), cov = "Cspl"),
+                            ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+                            ru = list(key = c("run", "run"), cov = "Bs.ru"),
+                            ra = list(key = c("range", "range"), cov = "Bs.ra")),
+                 data = grainfill, maxit = 30, workspace = "10Gb")
+fmncss <- update(fmncss, maxit = 10)
+```
+
+# Comparing the fits
+
+The REML log-likelihoods and information criteria, from `icREML` in
+the `lmmtools` package, are given below.  Model 6 has an intercept only
+as fixed effect (the linear trend being in the random B-spline surface),
+so its REML log-likelihood is not strictly comparable with the others.
+
+
+``` r
+library(stringr)   # used by icREML
+ic <- lmmtools::icREML(list(fm = fm, fmm = fmm, fmt = fmt, fmtm = fmtm,
+                            fmtb = fmtb, fmncss = fmncss))
+ic
+##    model res.loglik full.loglik p  q  b      AIC      BIC
+## 1     fm  -1514.855   -1513.702 2 16 26 3063.405 3162.798
+## 2    fmm  -1578.770   -1577.614 2 15 27 3189.229 3283.101
+## 3    fmt  -1498.787   -1497.604 2 17 26 3033.209 3138.124
+## 4   fmtm  -1498.888   -1497.705 2 17 26 3033.410 3138.325
+## 5   fmtb  -1397.584   -1396.344 2 30 25 2856.688 3033.388
+## 6 fmncss  -1499.996   -1501.474 1 26 24 3056.949 3206.039
+```
+
+Models 1 and 2 differ only in the origin of time, yet their REML
+log-likelihoods differ markedly (-1514.9 and
+-1578.8): without translation invariance the fit
+depends on the origin.  Models 3 and 4 are translation invariant and
+their log-likelihoods are almost the same (-1498.8 and
+-1498.9).  The fully invariant model 5 has by far the
+largest log-likelihood (-1397.6) and the smallest AIC
+and BIC, despite its extra parameters.
+
+The variety variance parameters of models 1 to 4 are
+
+
+``` r
+vgen <- function(asr) {
+  vc <- summary(asr)$varcomp
+  vc[grep("^Gen(\\+|:ds|:dsm|:mbf|$)", rownames(vc)), c("component", "std.error")]
+}
+lapply(list(fm = fm, fmm = fmm, fmt = fmt, fmtm = fmtm), vgen)
+## $fm
+##             component std.error
+## Gen         0.5829789 0.1202626
+## Gen:ds      7.7329975 1.2184495
+## Gen:mbf(zs) 1.0030110 0.1708110
+## 
+## $fmm
+##             component std.error
+## Gen          2.379385 0.3417665
+## Gen:dsm      4.340151 0.8989964
+## Gen:mbf(zs)  1.209991 0.2239640
+## 
+## $fmt
+##                        component std.error
+## Gen+Gen:ds!corh(2)!cor 0.8723152 0.1548649
+## Gen+Gen:ds!corh(2)_1   0.4301848 0.1096866
+## Gen+Gen:ds!corh(2)_2   5.8804007 1.0382997
+## Gen:mbf(zs)            1.0144327 0.1762142
+## 
+## $fmtm
+##                         component  std.error
+## Gen+Gen:dsm!corh(2)!cor 0.9817166 0.02307633
+## Gen+Gen:dsm!corh(2)_1   2.8686243 0.39882994
+## Gen+Gen:dsm!corh(2)_2   5.8824619 1.03845388
+## Gen:mbf(zs)             1.0151456 0.17616165
+```
+
+For the fully invariant model 5, the estimated variance matrix
+$\mathbf{G}_g$ of $(\boldsymbol{\tau}_{si}^T, \mathbf{u}_{si}^T)^T$ is
+dense; the correlations are given below the diagonal.  Its inverse has
+the form \@ref(eq:vm): the lower $6 \times 6$ block is
+$\hat\lambda\mathbf{I}$, the P-spline penalty.
+
+
+``` r
+kappa.tb <- summary(fmtb)$varcomp
+kappa.tb <- kappa.tb$component[grep("mbf\\(as\\)", rownames(kappa.tb))]
+Gg <- rrspline(8, kappa.tb)[[1]]
+GgC <- Gg
+GgC[lower.tri(GgC)] <- cov2cor(Gg)[lower.tri(Gg)]
+round(GgC, 2)
+##       [,1]  [,2]  [,3]  [,4]  [,5]  [,6]   [,7]   [,8]
+## [1,]  2.02 -2.17  1.78  0.24  0.24 -5.90   8.56 -16.38
+## [2,] -0.40 14.37 -0.32 -3.09  8.60  4.94 -22.10  45.40
+## [3,]  0.94 -0.06  1.79 -0.16  1.38 -5.39   5.84 -10.76
+## [4,]  0.20 -0.97 -0.14  0.71 -2.05 -0.37   4.05  -8.48
+## [5,]  0.07  0.89  0.40 -0.95  6.55 -1.73  -8.47  18.50
+## [6,] -1.00  0.31 -0.96 -0.11 -0.16 17.43 -23.54  44.66
+## [7,]  0.85 -0.82  0.62  0.68 -0.47 -0.80  50.16 -99.29
+## [8,] -0.82  0.85 -0.57 -0.72  0.52  0.76  -1.00 197.19
+round(solve(Gg), 2)
+##          [,1]     [,2]   [,3]  [,4]   [,5]   [,6]    [,7]    [,8]
+## [1,]  4239.04 -1223.83 -82.70 10.77 -73.28 246.21 -249.74  455.28
+## [2,] -1223.83   575.08 -10.68 18.99 -59.39   9.34   86.66 -186.76
+## [3,]   -82.70   -10.68  80.83  0.00   0.00   0.00    0.00    0.00
+## [4,]    10.77    18.99   0.00 80.83   0.00   0.00    0.00    0.00
+## [5,]   -73.28   -59.39   0.00  0.00  80.83   0.00    0.00    0.00
+## [6,]   246.21     9.34   0.00  0.00   0.00  80.83    0.00    0.00
+## [7,]  -249.74    86.66   0.00  0.00   0.00   0.00   80.83    0.00
+## [8,]   455.28  -186.76   0.00  0.00   0.00   0.00    0.00   80.83
+```
+
+# Curves, rates and variance
+
+`gencoef` collects each variety's coefficients from the fitted model,
+and `rrcurves` evaluates the curves, or their derivatives, at any
+times; here a grid of 101 times.
+
+
+``` r
+theta <- gencoef(fmtb, "Gen", "mbf(as)")
+dim(theta)
+## [1] 128   8
+tgrid <- seq(0, 1, by = 0.01)
+gen.curves <- rrcurves(theta, Ps.obj, tgrid)
+
+## long format for ggplot: one row per variety and time
+long <- function(curves, x = 1207 * tgrid) {
+  data.frame(Gen = rep(rownames(curves), times = length(x)),
+             dc = rep(x, each = nrow(curves)),
+             value = as.vector(curves))
+}
+```
+
+
+``` r
+ggplot(long(gen.curves), aes(x = dc, y = value, group = Gen)) +
+  geom_line(alpha = 0.4) +
+  labs(x = "degree days", y = "variety effect on grain fill")
+```
+
+```{r gen-curves, echo = FALSE, purl = FALSE, out.width = "85%", fig.cap = "Estimated variety curves (deviations from the overall trend) from the fully invariant random regression P-spline."}
+knitr::include_graphics("rrsplines/figures/gen-curves-1.png")
+```
+
+The overall trend consists of the fixed intercept and slope, the
+`mbf(zs)` P-spline term (which uses the same basis as the variety
+curves) and the `mbf(ds)` main effect of time from the B-spline
+surface.  Adding it to the variety curves gives the estimated grain
+fill of each variety (Figure \@ref(fig:full-curves)).
+
+
+``` r
+cf.fixed <- fmtb$coefficients$fixed
+cf.random <- fmtb$coefficients$random
+u.zs <- cf.random[grep("^mbf\\(zs\\)_ds\\.[0-9]+$", rownames(cf.random)), 1]
+u.ds <- cf.random[grep("^mbf\\(ds\\)_ds\\.[0-9]+$", rownames(cf.random)), 1]
+theta.trend <- matrix(c(cf.fixed["(Intercept)", 1], cf.fixed["ds", 1], u.zs),
+                      nrow = 1)
+Bs.grid <- as.matrix(Bspline(tgrid, 0, 1, 5, 3, xname = "ds")$Bs[, -1])
+trend <- as.vector(rrcurves(theta.trend, Ps.obj, tgrid)) +
+  as.vector(Bs.grid %*% u.ds)
+full.curves <- sweep(gen.curves, 2, trend, "+")
+```
+
+
+``` r
+ggplot(long(full.curves), aes(x = dc, y = value, group = Gen)) +
+  geom_line(alpha = 0.3) +
+  geom_line(data = data.frame(dc = 1207 * tgrid, value = trend, Gen = "trend"),
+            colour = "red", linewidth = 1) +
+  labs(x = "degree days", y = "grain fill (ear weight)")
+```
+
+```{r full-curves, echo = FALSE, purl = FALSE, out.width = "85%", fig.cap = "Estimated grain fill for each variety (trend plus variety curve).  The red line is the overall trend."}
+knitr::include_graphics("rrsplines/figures/full-curves-1.png")
+```
+
+The rate of grain fill is the derivative of the curve.  `rrcurves`
+with `deriv = 1` gives the derivative with respect to `ds`, and
+`Bspline` with `deriv = 1` the derivatives of the `mbf(ds)` basis;
+dividing by 1207 gives the rate per degree day.
+
+
+``` r
+gen.rates <- rrcurves(theta, Ps.obj, tgrid, deriv = 1)
+dBs.grid <- as.matrix(Bspline(tgrid, 0, 1, 5, 3, deriv = 1, xname = "ds")$dBs[, -1])
+trend.rate <- as.vector(rrcurves(theta.trend, Ps.obj, tgrid, deriv = 1)) +
+  as.vector(dBs.grid %*% u.ds)
+full.rates <- sweep(gen.rates, 2, trend.rate, "+") / 1207
+
+ggplot(long(full.rates), aes(x = dc, y = value, group = Gen)) +
+  geom_line(alpha = 0.3) +
+  labs(x = "degree days", y = "rate of grain fill (per degree day)")
+```
+
+```{r rates, echo = FALSE, purl = FALSE, out.width = "85%", fig.cap = "Estimated rate of grain fill (per degree day) for each variety."}
+knitr::include_graphics("rrsplines/figures/rates-1.png")
+```
+
+The estimated residual variance over time (Figure
+\@ref(fig:var-trend)) is the `varhet` basis multiplied by the
+estimated parameters.
+
+
+``` r
+vc.tb <- summary(fmtb)$varcomp
+alpha.hat <- vc.tb$component[grep("^dfac:Plot!dfac\\.", rownames(vc.tb))]
+Bs.vh.grid <- as.matrix(Bspline(1207 * tgrid, 0, 1207, 3, 3, xname = "dc")$Bs[, -1])
+ggplot(data.frame(dc = 1207 * tgrid,
+                  variance = as.vector(Bs.vh.grid %*% alpha.hat)),
+       aes(x = dc, y = variance)) +
+  geom_line() +
+  labs(x = "degree days", y = "residual variance")
+```
+
+```{r var-trend, echo = FALSE, purl = FALSE, out.width = "85%", fig.cap = "Estimated residual variance over degree days."}
+knitr::include_graphics("rrsplines/figures/var-trend-1.png")
+```
+
+# Area under the curve
+
+The area under each variety curve (AUC) summarises the variety's
+grain fill.  Because each curve is a linear function of its
+coefficients, so is its area, and `rrarea` calculates it exactly by
+integrating the basis functions.  The area is on the `ds` scale;
+multiplying by 1207 gives it in units of ear weight $\times$ degree
+days.
+
+
+``` r
+auc.tb <- 1207 * rrarea(theta, Ps.obj)
+head(sort(auc.tb, decreasing = TRUE))
+##     SB169     SB163     SB171 INQALAB91     SB117    DH_274 
+##  6695.787  5959.641  4908.194  4585.785  4131.807  4115.642
+```
+
+If the variance matrix of the coefficients is supplied, `rrarea` also
+gives standard errors.  It comes from `predict` with `vcov = TRUE`; the
+predicted coefficients are the same as those from `gencoef`.
+
+
+``` r
+pred.as <- predict(fmtb, classify = "Gen:mbf(as)", only = "Gen:mbf(as)",
+                   vcov = TRUE, simple = TRUE, maxit = 1)
+theta.pred <- matrix(pred.as$pvals$predicted.value, ncol = 8, byrow = TRUE,
+                     dimnames = list(unique(as.character(pred.as$pvals$Gen)), NULL))
+max(abs(theta.pred - theta[rownames(theta.pred), ]))
+## [1] 0.01393663
+
+auc.se <- rrarea(theta.pred, Ps.obj, vcov = as.matrix(pred.as$vcov))
+auc.se$Area <- 1207 * auc.se$Area
+auc.se$se <- 1207 * auc.se$se
+head(auc.se[order(-auc.se$Area), ])
+##               Area       se
+## SB169     6695.510 694.2016
+## SB163     5959.585 700.7062
+## SB171     4907.580 522.5521
+## INQALAB91 4585.456 523.6380
+## SB117     4131.835 696.9655
+## DH_274    4115.660 700.3391
+```
+
+The area can also be found over part of the time range, for example
+the first 600 degree days:
+
+
+``` r
+auc.early <- 1207 * rrarea(theta, Ps.obj, lower = 0, upper = 600 / 1207)
+head(sort(auc.early, decreasing = TRUE))
+##     SB169     SB163 INQALAB91     SB171     SB139     SB021 
+##  2393.079  1951.262  1914.156  1891.712  1488.966  1461.567
+```
+
+For models 1 to 4 the curves use the same kind of basis, so their
+areas are found in the same way; for the centred models, the P-spline
+on centred time is used.  `gencoef` matches the coefficients to the
+varieties by name, which matters: in the fitted model the
+`Gen:mbf(zs)` coefficients are ordered by variety, not by basis
+function, so arranging them by position gives the wrong curves.
+
+For models 3 and 4 there is a further complication.  The random
+effects of the `str()` term are not stored in an order that matches
+their names, so `gencoef` cannot be used for them (it stops with a
+message).  Instead `predcoef` predicts each variety's genetic curve at
+the 11 times, removes the fixed effects part, and recovers the
+coefficients on the basis exactly by least squares.  For model 1 it
+gives the same coefficients as `gencoef`.
+
+
+``` r
+A <- as.matrix(rrbasis(Ps.obj, myds)[, -1])
+Am <- as.matrix(rrbasis(Psm.obj, mydsm)[, -1])
+theta.fm <- gencoef(fm, "Gen", c("", "ds", "mbf(zs)"))
+max(abs(predcoef(fm, "Gen", "ds", myds, A, drop = "Gen:dfac",
+                 pworkspace = "10Gb") - theta.fm))
+## [1] 0.0001288709
+
+auc.fm <- 1207 * rrarea(theta.fm, Ps.obj)
+auc.fmm <- 1207 * rrarea(gencoef(fmm, "Gen", c("", "dsm", "mbf(zs)")), Psm.obj)
+auc.fmt <- 1207 * rrarea(predcoef(fmt, "Gen", "ds", myds, A, drop = "Gen:dfac",
+                                  pworkspace = "10Gb"), Ps.obj)
+auc.fmtm <- 1207 * rrarea(predcoef(fmtm, "Gen", "dsm", mydsm, Am, drop = "Gen:dfac",
+                                   pworkspace = "10Gb"), Psm.obj)
+```
+
+For model 6 the variety curves are natural cubic splines with knots at
+the 11 times.  The values of each curve at the knots are formed from
+its coefficients, and `area.ncss` (with `QGobj`) gives the exact area
+under the spline.
+
+
+``` r
+theta.cs <- gencoef(fmncss, "Gen", "mbf(cs)")
+ghat <- theta.cs %*% t(as.matrix(Cspl[, -1]))
+auc.ncss <- 1207 * apply(ghat, 1, function(g) area.ncss(QGobj(myds, g)))
+```
+
+The areas from the six models are compared in Figure
+\@ref(fig:auc-pairs), with their correlations, and the ranks of the
+top 20 varieties under model 5 are shown below.
+
+
+``` r
+gens <- rownames(theta)
+AUC <- data.frame(fm = auc.fm[gens], fmm = auc.fmm[gens], fmt = auc.fmt[gens],
+                  fmtm = auc.fmtm[gens], fmtb = auc.tb[gens],
+                  fmncss = auc.ncss[gens], row.names = gens)
+pairs(AUC, pch = 20, cex = 0.6)
+```
+
+```{r auc-pairs, echo = FALSE, purl = FALSE, out.width = "85%", fig.cap = "Areas under the variety curves (ear weight x degree days) from the six models."}
+knitr::include_graphics("rrsplines/figures/auc-pairs-1.png")
+```
+
+
+``` r
+round(cor(AUC), 3)
+##           fm   fmm   fmt  fmtm  fmtb fmncss
+## fm     1.000 0.999 0.999 0.999 0.995  0.995
+## fmm    0.999 1.000 0.997 0.997 0.992  0.991
+## fmt    0.999 0.997 1.000 1.000 0.996  0.996
+## fmtm   0.999 0.997 1.000 1.000 0.996  0.996
+## fmtb   0.995 0.992 0.996 0.996 1.000  0.998
+## fmncss 0.995 0.991 0.996 0.996 0.998  1.000
+```
+
+
+``` r
+AUC.rank <- apply(-AUC, 2, rank)
+head(AUC.rank[order(AUC.rank[, "fmtb"]), ], 20)
+##           fm fmm fmt fmtm fmtb fmncss
+## SB169      1   1   1    1    1      1
+## SB163      2   2   2    2    2      2
+## SB171      3   3   3    3    3      3
+## INQALAB91  4   4   4    4    4      4
+## SB117      8   8   6    6    5      5
+## DH_274     5   5   5    5    6      7
+## SB166      7  11   7    7    7      6
+## 3161       9   9   8    8    8      8
+## Babax     10   6  11   11    9     10
+## DH_283     6   7   9    9   10      9
+## SB127     13  10  13   13   11     12
+## SB109     19  19  17   17   12     14
+## SB021     14  14  15   15   13     16
+## DH_111    11  12  10   10   14     13
+## DH_075    12  13  12   12   15     11
+## SB062     16  18  16   16   16     15
+## DH0041    20  20  22   22   17     19
+## SB139     17  16  18   18   18     21
+## 3113      15  15  14   14   19     17
+## SB027     23  22  23   23   20     18
+```
+
+The areas from all six models are highly correlated (all correlations
+are at least 0.991).  Models 3 and 4 give
+identical rankings, as translation invariance requires, whereas models
+1 and 2, which differ only in the origin, rank some varieties
+differently (SB166 is ranked 7 and
+11).  The fully invariant models 5 and 6 agree
+closely with each other, and for some varieties differ from models 1
+to 4: for example SB109 is ranked 12 by
+model 5 but between 17 and
+19 by models 1 to 4.
+
+# References {-}

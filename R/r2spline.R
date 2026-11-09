@@ -48,8 +48,10 @@ r2spline <- function(order, kappa)
     kk <- kk+1
     tmp.3 <- matrix(c(0, LD[1,1], LD[1,1], 2*LD[2,1]), 2, 2)
     tmp.4 <- Bsr %*% tmp.3
+    ## tmp.3 = d G_rr / d l21 is already symmetric, so dLij is the whole
+    ## derivative of G (adding its transpose would double it)
     dLij <- rbind(cbind(tmp.3, t(tmp.4)), cbind(tmp.4, tmp.4 %*% t(Bsr)))
-    dG[[kk]] <- dLij + t(dLij)
+    dG[[kk]] <- dLij
 ###################  d_jj
     for (jj in 1:2) {
         kk <- kk+1
