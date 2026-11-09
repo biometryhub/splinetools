@@ -1,0 +1,33 @@
+---
+title: "The splinetools package: adaptive splines"
+author: "Arūnas P. Verbyla, School of Agriculture, Food and Wine, Adelaide University (arunas.verbyla@adelaide.edu.au)"
+date: "splinetools version `r packageVersion('splinetools')`"
+abstract: |
+  The **splinetools** package in R provides a means for analysis of various
+  types of splines in ASReml-R.  Adaptive versions of B-splines, P-splines
+  and Natural Cubic Smoothing Splines (NCSS) are presented and illustrated
+  using a simple example.
+
+  **Keywords:** Adaptive splines; Cubic smoothing splines; Mixed models; P-splines
+output:
+  bookdown::html_vignette2:
+    toc: true
+    number_sections: true
+bibliography: splinetools.bib
+csl: biometrics.csl
+link-citations: true
+vignette: >
+  %\VignetteIndexEntry{splinetools adaptive splines (HTML)}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+<!-- The content is in adaptive/adaptive.Rmd.orig; see vignettes/precompile.R -->
+
+```{r, include = FALSE}
+## The index entry says "(HTML)" so it can be told apart from the PDF version
+options(rmarkdown.html_vignette.check_title = FALSE)
+```
+
+```{r child = "adaptive/adaptive.md"}
+```

@@ -1,0 +1,7 @@
+^LICENSE\.md$
+^setup\.R$
+^\.RData$
+^\.Rhistory$
+~$
+^vignettes/precompile\.R$
+^vignettes/.*\.Rmd\.orig$

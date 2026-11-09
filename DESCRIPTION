@@ -1,0 +1,32 @@
+Package: splinetools
+Title: A Set of Tools for Spline Models in 'asreml'
+Version: 1.0.1
+Authors@R: 
+    person(given = "Ari",
+           family = "Verbyla",
+           role = c("aut", "cre"),
+           email = "arunas.verbyla@adelaide.edu.au",
+           comment = c(ORCID = "0000-0002-6935-454X"))
+Description: The splinetools package has construction functions for various types of splines.  These include B-splines, P-splines, Natural Cubic Smoothing Splines and adaptive versions of these types of splines.  In addition various variance matrix constructors for use with the own facility in asreml-R are provided. Functions are provided for functional data analysis that can be used in conjunction with asreml-R.
+License: GPL (>= 3)
+Encoding: UTF-8
+Imports:
+    cubature,
+    Deriv,
+    lmmtools,
+    MASS,
+    Matrix,
+    stats,
+    utils
+Suggests:
+    asreml,
+    ASExtras4,
+    bookdown,
+    ggplot2,
+    knitr,
+    rmarkdown,
+    testthat (>= 3.0.0)
+VignetteBuilder: knitr
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.2
+Config/testthat/edition: 3

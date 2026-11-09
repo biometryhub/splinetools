@@ -1,0 +1,29 @@
+---
+title: "The splinetools package: basic functions for analysis"
+author: 'Arūnas P. Verbyla\thanks{School of Agriculture, Food and Wine, Adelaide University, Australia.  E-mail: arunas.verbyla@adelaide.edu.au}'
+date: "splinetools version `r packageVersion('splinetools')`"
+abstract: |
+  The **splinetools** package in R provides a means for analysis of various
+  types of splines in ASReml-R.  B-splines, P-splines and adaptive versions
+  are presented and illustrated using a simple example.
+
+  **Keywords:** Cubic smoothing splines; Mixed models; P-splines
+output:
+  bookdown::pdf_document2:
+    toc: true
+    number_sections: true
+fontsize: 11pt
+geometry: margin=2.5cm
+bibliography: splinetools.bib
+csl: biometrics.csl
+link-citations: true
+vignette: >
+  %\VignetteIndexEntry{splinetools basics (PDF)}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+<!-- The content is in basics/basics.Rmd.orig; see vignettes/precompile.R -->
+
+```{r child = "basics/basics.md"}
+```

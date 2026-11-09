@@ -1,0 +1,535 @@
+<!--
+  SOURCE FILE for the "splinetools adaptive splines" vignettes (HTML and PDF).
+  Edit THIS file, then run vignettes/precompile.R (needs asreml) to
+  regenerate adaptive.md and the figures.  Do not edit adaptive.md by hand.
+-->
+
+```{r setup, include = FALSE, purl = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "##", fig.path = "adaptive/figures/",
+                      dev = "png", dpi = 150, fig.width = 7, fig.height = 4.5)
+```
+
+# Adaptive splines
+
+The splines considered in the splinetools Basics vignette all involve
+a single smoothing parameter.  @RAetal23 present adaptive P-splines in
+one and two dimensions, where the smoothing parameter is allowed to
+vary.  This requires a generalisation of the underlying penalty
+function.  Here we consider adaptive splines for both B-splines and
+P-splines and two versions of these in each case.
+
+Thus consider firstly B-splines.  The penalty is generalised to
+\begin{equation}
+  J(g) = \boldsymbol{\theta}^T\mathbf{\Lambda}\boldsymbol{\theta} (\#eq:aBJg)
+\end{equation}
+where $\mathbf{\Lambda}$ is a diagonal matrix of smoothing
+parameters.  Denote the diagonal elements of $\mathbf{\Lambda}$ by the
+vector $\boldsymbol{\lambda}$.  This vector can consist of free
+parameters, or following @RAetal23, a model can be proposed that
+reduces the number of parameters, namely
+\begin{equation}
+  \boldsymbol{\lambda} = \mathbf{B}_\lambda
+  \boldsymbol{\xi} (\#eq:lambda)
+\end{equation}
+In \@ref(eq:lambda), $\mathbf{B}_\lambda$ is an $(r+p-1) \times q$
+matrix of $q$ B-spline basis functions evaluated at the integers from
+$1$ to $r+p-1$ (or a scaled version to convert the "interval" to
+$(0,1)$).  The $\boldsymbol{\xi}$ then play the role of smoothing
+parameters.  Note that the components of $\boldsymbol{\lambda}$ in
+\@ref(eq:aBJg) must be non-negative as they are smoothing parameters,
+and similarly in \@ref(eq:lambda), the components of
+$\boldsymbol{\xi}$ must be non-negative.
+
+Adaptive P-splines were discussed by @RAetal23.  The penalty for
+P-splines that corresponds to \@ref(eq:aBJg) is
+\begin{equation}
+J(g) = \boldsymbol{\theta}^T\mathbf{D}_d \mathbf{\Lambda} \mathbf{D}_d^T \boldsymbol{\theta}
+(\#eq:aPJg)
+\end{equation}
+and as for the B-spline equivalent, the diagonal elements of
+$\mathbf{\Lambda}$, namely the vector $\boldsymbol{\lambda}$, can be
+free or modelled using \@ref(eq:lambda).
+
+@Wangetal20 present a formulation of an adaptive NCSS, similar to
+@Pintoreetal06; see also @Krivobokovaetal08 and @LiuGuo10.  The
+penalty function is given by
+\begin{equation}
+  J(g) = \int_a^b \lambda(t) \left\lbrace g''(t) \right\rbrace^2
+  dt (\#eq:aCJg)
+\end{equation}
+where $\lambda(t)$ is an unknown function.  The finite form of
+\@ref(eq:aCJg) when it is assumed that
+$$
+  \int_{t_i}^{t_{i+1}} \lambda(t) \left\lbrace g''(t) \right\rbrace^2
+  dt =  \lambda_i \int_{t_i}^{t_{i+1}}  \left\lbrace g''(t) \right\rbrace^2
+  dt
+$$
+was derived in @Wangetal20 and is given by
+\begin{equation}
+   J(g) = \mathbf{g}^T
+ \mathbf{Q}_s \mathbf{G}_s^{-1} \mathbf{G}_s^*  \mathbf{G}_s^{-1} \mathbf{Q}_s^T
+  \mathbf{g}
+(\#eq:aCJg2)
+\end{equation}
+where $\mathbf{Q}_s$ and $\mathbf{G}_s$ are as given for the cubic
+smoothing spline in the Basics vignette, and $\mathbf{G}_s^*$ is a
+matrix of size $(p-2)\times (p-2)$, with non-zero entries
+\begin{equation}
+G_{s;i,i+1}^* = G_{s;i+1,i}^* = \frac{\lambda_{i+1} h_{i+1}}{6}, \quad G_{s;i,i}^* =
+\frac{\lambda_i h_i + \lambda_{i+1} h_{i+1}}{3} (\#eq:Gstar)
+\end{equation}
+so that it is very similar to $\mathbf{G}_s$, with $h_i$ replaced by
+$\lambda_i h_i$ throughout.  Note that if $\boldsymbol{\lambda}$ is
+the vector of $\lambda_i$, once again this can be a free vector of
+parameters, or can be modelled using \@ref(eq:lambda).
+
+# Adaptive splines in splinetools
+
+Two types of adaptive B- and P-splines can be fitted in `asreml`.  The
+first is to generalise the single smoothing parameter to a full set
+using a `diag` structure in `asreml`.  This was originally proposed by
+@EilersMarx10.  The second is to model the full set using a B-spline
+as presented by @RAetal23.
+
+## Setup
+
+The motorcycle data of the Basics vignette are used again.  The
+following code repeats the set-up from that vignette: the packages
+and options, the B-spline (20 knots) and P-spline objects, and the
+ordinary B-spline and P-spline fits that the adaptive fits are
+compared with.
+
+```{r packages, message = FALSE, warning = FALSE, results = "hide"}
+library(asreml)
+library(splinetools)
+library(ggplot2)
+asreml.options(extra = 3, Cfixed = TRUE, ai.sing = TRUE)
+data(mcycle, package = "MASS")
+```
+
+```{r quiet, include = FALSE, purl = FALSE}
+asreml.options(trace = FALSE)   # keep the iteration log out of the vignette
+```
+
+```{r baseline, warning = FALSE}
+base.plot <- ggplot(mcycle, aes(x = times, y = accel)) +
+  labs(x = "time (ms)", y = "acceleration (g)") +
+  geom_point()
+
+xx <- sort(unique(mcycle$times))
+
+## B-spline with 20 knots, and the ordinary (single smoothing parameter) fit
+Bs20.obj <- Bspline(xx, min(xx), max(xx), nknots = 20, deg = 3,
+                    xname = "times")
+Bs20.df <- Bs20.obj$Bs
+fm1 <- asreml(accel ~ 1, random = ~ mbf(bs), data = mcycle,
+              mbf = list(bs = list(key = c("times", "times"),
+                                   cov = "Bs20.df")))
+mcycle$fit1 <- fitted(fm1)
+
+## P-spline (Eilers-Marx form) and the ordinary fit
+Ps.obj <- Pspline(xx, min(xx), max(xx), nknots = 20, deg = 3, order = 2,
+                  xname = "times")
+Xs.df <- Ps.obj$Xs
+Zs.df <- Ps.obj$Zs
+fm3 <- asreml(accel ~ mbf(Xs) - 1, random = ~ mbf(Zs), data = mcycle,
+              mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
+                         Zs = list(key = c("times", "times"), cov = "Zs.df")))
+mcycle$fit3 <- fitted(fm3)
+```
+
+As in the Basics vignette, a small function plots a fitted curve with
+bands of two standard errors either side, over the data.  It takes the
+output of `predict` (or any list with a `pvals` data frame that has
+columns `times`, `predicted.value` and `std.error`).
+
+```{r band-plot}
+band.plot <- function(pred, data = mcycle) {
+  pv <- pred$pvals
+  ggplot(pv, aes(x = times, y = predicted.value)) +
+    geom_point(mapping = aes(x = times, y = accel), data = data,
+               colour = "grey60") +
+    geom_line() +
+    geom_line(mapping = aes(y = predicted.value - 2 * std.error), linetype = 2) +
+    geom_line(mapping = aes(y = predicted.value + 2 * std.error), linetype = 2) +
+    labs(x = "time (ms)", y = "acceleration (g)")
+}
+```
+
+## Adaptive B-splines
+
+The `diag` form is a simple extension and uses existing structures
+found using `splinetools` functions.  Thus for B-splines the following
+code implements this structure.  Note that this requires
+`ai.sing = TRUE` in `asreml.options`, as set above.
+
+```{r ab-diag}
+fm6 <- asreml(accel ~ 1, random = ~ diag(mbf(bs)), data = mcycle,
+              mbf = list(bs = list(key = c("times", "times"),
+                                   cov = "Bs20.df")), maxit = 30)
+summary(fm6)$varcomp
+```
+
+Some of the smoothing parameters are estimated as (effectively) zero
+and are held at the boundary (`B`).  In the analysis a singularity is
+also detected (`S`), and the estimate of that variance component is
+not likely to be correct.  The basis functions for these components
+are removed, keeping only those whose components were estimated
+(`P`), and the model is refitted.
+
+```{r ab-diag-refit}
+vc6 <- summary(fm6)$varcomp
+keep <- grepl("^mbf", rownames(vc6)) & vc6$bound == "P"
+keep.cols <- sub(".*_", "", rownames(vc6)[keep])
+keep.cols
+Bs20a.df <- Bs20.df[, c("times", keep.cols)]
+
+fm6a <- asreml(accel ~ 1, random = ~ diag(mbf(bs)), data = mcycle,
+               mbf = list(bs = list(key = c("times", "times"),
+                                    cov = "Bs20a.df")), maxit = 30)
+summary(fm6a)$varcomp
+```
+
+The resulting fit is presented in Figure \@ref(fig:ab-diag-fit), where
+it is contrasted with the ordinary B-spline fit.
+
+```{r ab-diag-fit, fig.cap = "B-spline fits for the motorcycle data.  The blue line is for a random B-spline fit, while the red line is the fit using the unstructured adaptive B-spline with the same number of knots."}
+mcycle$fit6 <- fitted(fm6a)
+base.plot +
+  geom_line(mapping = aes(x = times, y = fit1), data = mcycle,
+            color = "blue") +
+  geom_line(mapping = aes(x = times, y = fit6), data = mcycle,
+            color = "red")
+```
+
+Figure \@ref(fig:ab-diag-bands) gives the unstructured adaptive
+B-spline fit plus prediction interval bands.
+
+```{r ab-diag-bands, warning = FALSE, fig.cap = "The solid line is the unstructured adaptive B-spline fit, while the dashed lines provide prediction interval bands on the fit."}
+fm6a.pred <- predict(fm6a, classify = "times",
+                     levels = list(times = xx), maxit = 1)
+band.plot(fm6a.pred)
+```
+
+Rather than having unstructured smoothing parameters, a B-spline can
+be fitted to the smoothing parameter vector, as in \@ref(eq:lambda).
+The `adapBs` function in `splinetools` can be used with `own` to fit
+such a model.  Its definition is
+
+```{r adapbs-function, eval = FALSE}
+adapBs <- function(order, kappa, C = Bs) {
+  n <- dim(C)[1]
+  p <- dim(C)[2]
+  Ginv <- matrix(0, n, n)
+  dGinv <- vector(length = p, "list")
+  for (ll in 1:p) {
+    Ginv <- Ginv + diag(C[, ll]) * kappa[ll]
+    dGinv[[ll]] <- diag(C[, ll])
+  }
+  G <- solve(Ginv)
+  dG <- lapply(dGinv, function(el, G) -G %*% el %*% G, G = G)
+  c(list(G), dG)
+}
+```
+
+The matrix $\mathbf{B}_\lambda$ of \@ref(eq:lambda) is passed to
+`adapBs` through an object that **must be called `Bs`** and must exist
+when `asreml` is called; this is how additional arguments are passed
+to an `own` function.  $\mathbf{B}_\lambda$ is formed from a dummy set
+of values, one for each basis function of the B-spline being fitted.
+Trial and error may be required to find a number of knots that
+provides a stable fit.  The fit below leads to Figure
+\@ref(fig:ab-struct-fit), where the structured and unstructured
+adaptive B-spline fits are contrasted.
+
+```{r ab-struct, warning = FALSE}
+dummy.x <- 1:(dim(Bs20.df)[2] - 1)
+Bssp.obj <- Bspline(dummy.x, min(dummy.x), max(dummy.x), nknots = 3,
+                    deg = 3, xname = "nbasis")
+Bs <- as.matrix(Bssp.obj$Bs[, -1]) * 100
+
+fm7 <- asreml(accel ~ 1,
+              random = ~ own(mbf(bsp), "adapBs", rep(0.1, dim(Bs)[2]),
+                             rep("V", dim(Bs)[2]), rep("P", dim(Bs)[2])),
+              data = mcycle,
+              mbf = list(bsp = list(key = c("times", "times"),
+                                    cov = "Bs20.df")), maxit = 50)
+summary(fm7)$varcomp
+```
+
+```{r ab-struct-fit, fig.cap = "B-spline fits for the motorcycle data.  The blue line is the fit for the unstructured adaptive B-spline, while the red line is the fit using a structured adaptive B-spline with the same number of knots."}
+mcycle$fit7 <- fitted(fm7)
+base.plot +
+  geom_line(mapping = aes(x = times, y = fit6), data = mcycle,
+            color = "blue") +
+  geom_line(mapping = aes(x = times, y = fit7), data = mcycle,
+            color = "red")
+```
+
+The `asreml` `predict` for this model fails when classifying by
+`times`:
+
+```{r ab-struct-predict-fails, error = TRUE, warning = FALSE}
+fm7.pred <- predict(fm7, classify = "times",
+                    levels = list(times = xx), maxit = 1)
+```
+
+However, predicting the coefficients is possible, and so the fitted
+values and prediction standard errors can be calculated from them
+directly: if $\hat{\boldsymbol{\theta}}$ are the predicted
+coefficients with variance matrix $\mathbf{V}$, the fitted curve is
+$\mathbf{B}_p\hat{\boldsymbol{\theta}}$ with variance matrix
+$\mathbf{B}_p\mathbf{V}\mathbf{B}_p^T$.  Figure
+\@ref(fig:ab-struct-bands) shows the fit and prediction interval
+bands.
+
+```{r ab-struct-bands, warning = FALSE, fig.cap = "The solid line is the structured adaptive B-spline fit, while the dashed lines provide prediction interval bands on the fit."}
+fm7.coef <- predict(fm7, classify = "mbf(bsp)", vcov = TRUE, maxit = 1,
+                    simple = TRUE)
+
+## Put the coefficients in the same order as the columns of the basis
+Bs20.mat <- as.matrix(Bs20.df[, -1])
+ord <- match(colnames(Bs20.mat), fm7.coef$pvals[, 1])
+fm7.fit <- Bs20.mat %*% fm7.coef$pvals$predicted.value[ord]
+fm7.vcov <- as.matrix(fm7.coef$vcov)[ord, ord]
+fm7.pse <- sqrt(diag(Bs20.mat %*% fm7.vcov %*% t(Bs20.mat)))
+
+fm7.pred <- list(pvals = data.frame(times = xx,
+                                    predicted.value = as.vector(fm7.fit),
+                                    std.error = fm7.pse))
+band.plot(fm7.pred)
+```
+
+## Adaptive P-splines
+
+Adaptive P-splines follow in a similar manner to adaptive B-splines.
+The `diag` structure and `adapBs` function can be used to fit
+unstructured and structured models.
+
+The `diag` form is simply to wrap around the `mbf(Zs)` structure that
+was fitted for an ordinary P-spline.  Figure \@ref(fig:ap-diag-fit)
+provides a comparison of the fitted ordinary P-spline and the adaptive
+version.
+
+```{r ap-diag, warning = FALSE}
+fm8 <- asreml(accel ~ mbf(Xs) - 1, random = ~ diag(mbf(Zs)), data = mcycle,
+              mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
+                         Zs = list(key = c("times", "times"), cov = "Zs.df")),
+              maxit = 50)
+summary(fm8)$varcomp
+```
+
+```{r ap-diag-fit, fig.cap = "P-spline fits for the motorcycle data.  The blue line is the fit for the P-spline, while the green line is the fit using an unstructured adaptive P-spline with the same number of knots."}
+mcycle$fit8 <- fitted(fm8)
+base.plot +
+  geom_line(mapping = aes(x = times, y = fit3), data = mcycle,
+            color = "blue") +
+  geom_line(mapping = aes(x = times, y = fit8), data = mcycle,
+            color = "darkgreen")
+```
+
+Figure \@ref(fig:ap-diag-bands) shows the fit and prediction interval
+bands.
+
+```{r ap-diag-bands, warning = FALSE, fig.cap = "The solid line is the unstructured adaptive P-spline fit, while the dashed lines provide prediction interval bands on the fit."}
+fm8.pred <- predict(fm8, classify = "times",
+                    levels = list(times = xx), maxit = 1)
+band.plot(fm8.pred)
+```
+
+Similarly, a structured adaptive P-spline can be fitted as follows.
+The smoothing parameter basis is now formed for the columns of
+`Zs.df`, and because `adapBs` always uses the object called `Bs`,
+**`Bs` must be overwritten** with this new basis before the model is
+fitted.  This is a limitation of `own`, which does not allow
+additional arguments to be passed directly.  Figure
+\@ref(fig:ap-struct-fit) compares the unstructured and structured
+adaptive P-spline fits.
+
+```{r ap-struct, warning = FALSE}
+Zdummy.x <- 1:(dim(Zs.df)[2] - 1)
+Pssp.obj <- Bspline(Zdummy.x, min(Zdummy.x), max(Zdummy.x), nknots = 3,
+                    deg = 3, xname = "nbasis")
+Bs <- as.matrix(Pssp.obj$Bs[, -1]) * 100   # overwrites the Bs used for fm7
+
+fm9 <- asreml(accel ~ mbf(Xs) - 1,
+              random = ~ own(mbf(Zs), "adapBs", rep(0.1, dim(Bs)[2]),
+                             rep("V", dim(Bs)[2]), rep("P", dim(Bs)[2])),
+              data = mcycle,
+              mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
+                         Zs = list(key = c("times", "times"), cov = "Zs.df")),
+              maxit = 50)
+summary(fm9)$varcomp
+```
+
+```{r ap-struct-fit, fig.cap = "P-spline fits for the motorcycle data.  The blue line is the fit for the unstructured adaptive P-spline, while the green line is the fit using a structured adaptive P-spline with the same number of knots."}
+mcycle$fit9 <- fitted(fm9)
+base.plot +
+  geom_line(mapping = aes(x = times, y = fit8), data = mcycle,
+            color = "blue") +
+  geom_line(mapping = aes(x = times, y = fit9), data = mcycle,
+            color = "darkgreen")
+```
+
+Unlike the structured adaptive B-spline, `predict` classifying by
+`times` works for this model.  Figure \@ref(fig:ap-struct-bands) shows
+the fit and prediction interval bands.
+
+```{r ap-struct-bands, warning = FALSE, fig.cap = "The solid line is the structured adaptive P-spline fit, while the dashed lines provide prediction interval bands on the fit."}
+fm9.pred <- predict(fm9, classify = "times",
+                    levels = list(times = xx), maxit = 1)
+band.plot(fm9.pred)
+```
+
+## Adaptive NCSS
+
+The adaptive NCSS can also be written as a mixed model.  Let
+$\boldsymbol{\Delta}_s = \mathbf{Q}_s(\mathbf{Q}_s^T\mathbf{Q}_s)^{-1}$
+and write
+\begin{equation}
+  \mathbf{g} = \mathbf{X}_s\boldsymbol{\tau}_s + \boldsymbol{\Delta}_s\mathbf{v}_s
+(\#eq:amms)
+\end{equation}
+where $\mathbf{X}_s = [\mathbf{1}\; \mathbf{t}]$ as for the ordinary
+NCSS.  Because $\mathbf{Q}_s^T\mathbf{X}_s = \mathbf{0}$ and
+$\mathbf{Q}_s^T\boldsymbol{\Delta}_s = \mathbf{I}$,
+$\mathbf{Q}_s^T\mathbf{g} = \mathbf{v}_s$, and the penalty
+\@ref(eq:aCJg2) becomes
+$\mathbf{v}_s^T\mathbf{G}_s^{-1}\mathbf{G}_s^*\mathbf{G}_s^{-1}\mathbf{v}_s$.
+The penalty therefore corresponds to
+\begin{equation}
+  \mathbf{v}_s \sim N\left(\mathbf{0},\;
+  \mathbf{G}_s(\mathbf{G}_s^*)^{-1}\mathbf{G}_s\right)
+(\#eq:avar)
+\end{equation}
+and the $\lambda_i$ in $\mathbf{G}_s^*$ act as precisions.  If all the
+$\lambda_i$ are equal to $\lambda$, then $\mathbf{G}_s^* = \lambda
+\mathbf{G}_s$ and the variance in \@ref(eq:avar) is
+$\mathbf{G}_s/\lambda$, which is the ordinary NCSS.
+
+The `ncss` function provides the pieces.  Its `Zs.adap` component is
+$\boldsymbol{\Delta}_s$ as a data frame for use with `mbf`, and its
+`QGobj` component contains the knots, $\mathbf{Q}_s$ and
+$\mathbf{G}_s$.  The `adapncss` function, used with `own`, provides
+the variance matrix \@ref(eq:avar) and its derivatives.  It takes the
+`QG` object from an object that **must be called `myQG`**, in the same
+way that `adapBs` uses `Bs`.  If `myQG` has a component `Bs`, the
+smoothing parameters are modelled by a B-spline as in
+\@ref(eq:lambda), $\boldsymbol{\lambda} = \mathbf{B}_\lambda
+\boldsymbol{\xi}$, where `Bs` has one row for each interval between
+successive knots and one column for each element of
+$\boldsymbol{\xi}$.
+
+```{r ancss-setup}
+ncss.obj <- ncss(mcycle$times, xname = "times")
+Dadap.df <- ncss.obj$Zs.adap
+myQG <- ncss.obj$QGobj
+dim(Dadap.df)          # the first column holds the times
+length(myQG$hi)        # number of intervals, one lambda for each
+```
+
+As a check, setting `Bs` to a single column of ones gives every
+interval the same $\lambda$.  This is the ordinary NCSS, and it gives
+the same REML log-likelihood and fitted values as the ordinary NCSS
+fitted with the `Zs` component of the same `ncss` object.
+
+```{r ancss-check, warning = FALSE}
+myQG$Bs <- matrix(1, length(myQG$hi), 1)
+fm10 <- asreml(accel ~ 1 + times,
+               random = ~ own(mbf(D), "adapncss", 0.01, "V", "P"),
+               data = mcycle,
+               mbf = list(D = list(key = c("times", "times"),
+                                   cov = "Dadap.df")), maxit = 50)
+
+Zs.ncss.df <- ncss.obj$Zs
+fm10a <- asreml(accel ~ 1 + times, random = ~ mbf(Z), data = mcycle,
+                mbf = list(Z = list(key = c("times", "times"),
+                                    cov = "Zs.ncss.df")))
+
+c(adapncss = fm10$loglik, ncss = fm10a$loglik)
+max(abs(fitted(fm10) - fitted(fm10a)))
+```
+
+For the adaptive fit, $\mathbf{B}_\lambda$ is formed by evaluating a
+B-spline basis at the midpoints of the intervals between the knots.
+As for the structured adaptive B- and P-splines, trial and error may
+be needed to find a number of knots that gives a stable fit; for
+these data 3 knots (5 smoothing parameters) works well.
+
+```{r ancss-fit, warning = FALSE}
+mid <- (myQG$knots[-1] + myQG$knots[-length(myQG$knots)]) / 2
+lam.obj <- Bspline(mid, min(mid), max(mid), nknots = 3, deg = 3,
+                   xname = "mid")
+myQG$Bs <- as.matrix(lam.obj$Bs[, -1])
+nlam <- ncol(myQG$Bs)
+
+fm11 <- asreml(accel ~ 1 + times,
+               random = ~ own(mbf(D), "adapncss", rep(0.01, nlam),
+                              rep("V", nlam), rep("P", nlam)),
+               data = mcycle,
+               mbf = list(D = list(key = c("times", "times"),
+                                   cov = "Dadap.df")), maxit = 50)
+summary(fm11)$varcomp
+c(NCSS = fm10a$loglik, adaptive = fm11$loglik)
+```
+
+Figure \@ref(fig:ancss-compare) compares the ordinary and adaptive
+NCSS fits, and Figure \@ref(fig:ancss-bands) gives the adaptive fit
+with prediction interval bands.
+
+```{r ancss-compare, fig.cap = "NCSS fits for the motorcycle data.  The blue line is the ordinary NCSS fit, while the red line is the adaptive NCSS fit."}
+mcycle$fit10 <- fitted(fm10a)
+mcycle$fit11 <- fitted(fm11)
+base.plot +
+  geom_line(mapping = aes(x = times, y = fit10), data = mcycle,
+            color = "blue") +
+  geom_line(mapping = aes(x = times, y = fit11), data = mcycle,
+            color = "red")
+```
+
+```{r ancss-bands, warning = FALSE, fig.cap = "The solid line is the adaptive NCSS fit, while the dashed lines provide prediction interval bands on the fit."}
+fm11.pred <- predict(fm11, classify = "times",
+                     levels = list(times = xx), maxit = 1)
+band.plot(fm11.pred)
+```
+
+The estimated smoothing parameters,
+$\hat{\boldsymbol{\lambda}} = \mathbf{B}_\lambda\hat{\boldsymbol{\xi}}$,
+are shown in Figure \@ref(fig:ancss-lambda).  The smoothing is
+lightest during the impact (about 20 to 30 ms), where the acceleration
+changes rapidly.  It is larger before the impact, and increases
+sharply after about 30 ms, so that the end of the series is smoothed
+heavily; this removes the wiggles in the ordinary NCSS fit after
+about 35 ms seen in Figure \@ref(fig:ancss-compare).
+
+```{r ancss-lambda, fig.cap = "Estimated smoothing parameter for each interval between knots (log scale) for the adaptive NCSS."}
+xi.hat <- summary(fm11)$varcomp$component[1:nlam]
+lambda.df <- data.frame(times = mid,
+                        lambda = as.vector(myQG$Bs %*% xi.hat))
+ggplot(lambda.df, aes(x = times, y = lambda)) +
+  geom_line() + scale_y_log10() +
+  labs(x = "time (ms)", y = "smoothing parameter")
+```
+
+A free smoothing parameter for every interval can be fitted by
+leaving out the `Bs` component of `myQG`.  For these data that means
+`r length(myQG$hi)` smoothing parameters for `r nrow(mcycle)`
+observations, and most of the estimates are singular or at the
+boundary, so modelling $\boldsymbol{\lambda}$ with a B-spline is
+preferred.
+
+```{r ancss-free, eval = FALSE}
+myQG$Bs <- NULL
+nint <- length(myQG$hi)
+fm12 <- asreml(accel ~ 1 + times,
+               random = ~ own(mbf(D), "adapncss", rep(0.01, nint),
+                              rep("V", nint), rep("P", nint)),
+               data = mcycle,
+               mbf = list(D = list(key = c("times", "times"),
+                                   cov = "Dadap.df")), maxit = 50)
+```
+
+A more comprehensive application of the methods using the package is
+presented in @DeFaverietal25.
+
+# References {-}
