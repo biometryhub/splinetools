@@ -759,12 +759,16 @@ max(abs(predcoef(fm, "Gen", "ds", myds, A, drop = "Gen:dfac",
                  pworkspace = "10Gb") - theta.fm))
 ## [1] 0.0001288709
 
+theta.fmm <- gencoef(fmm, "Gen", c("", "dsm", "mbf(zs)"))
+theta.fmt <- predcoef(fmt, "Gen", "ds", myds, A, drop = "Gen:dfac",
+                      pworkspace = "10Gb")
+theta.fmtm <- predcoef(fmtm, "Gen", "dsm", mydsm, Am, drop = "Gen:dfac",
+                       pworkspace = "10Gb")
+
 auc.fm <- 1207 * rrarea(theta.fm, Ps.obj)
-auc.fmm <- 1207 * rrarea(gencoef(fmm, "Gen", c("", "dsm", "mbf(zs)")), Psm.obj)
-auc.fmt <- 1207 * rrarea(predcoef(fmt, "Gen", "ds", myds, A, drop = "Gen:dfac",
-                                  pworkspace = "10Gb"), Ps.obj)
-auc.fmtm <- 1207 * rrarea(predcoef(fmtm, "Gen", "dsm", mydsm, Am, drop = "Gen:dfac",
-                                   pworkspace = "10Gb"), Psm.obj)
+auc.fmm <- 1207 * rrarea(theta.fmm, Psm.obj)
+auc.fmt <- 1207 * rrarea(theta.fmt, Ps.obj)
+auc.fmtm <- 1207 * rrarea(theta.fmtm, Psm.obj)
 ```
 
 For model 6 the variety curves are natural cubic splines with knots at
@@ -845,5 +849,115 @@ closely with each other, and for some varieties differ from models 1
 to 4: for example SB109 is ranked 12 by
 model 5 but between 17 and
 19 by models 1 to 4.
+
+# Comparing the variety curves
+
+The area is a single summary of each curve, and two curves of
+different shape can have the same area.  To compare the variety curves
+themselves, let $g_i^{(m)}(t)$ be the curve of variety $i$ under model
+$m$.  A simple measure of the difference between models $m$ and $m'$
+is the mean integrated squared difference over the $n_g$ varieties,
+\begin{equation}
+  D(m, m') = \frac{1}{n_g}\sum_{i=1}^{n_g} \int_0^1
+  \left\{ g_i^{(m)}(t) - g_i^{(m')}(t) \right\}^2 dt
+  (\#eq:misd)
+\end{equation}
+and its square root is in the units of the response.  It is compared
+with the size of the curves,
+$S(m) = n_g^{-1}\sum_i \int_0^1 g_i^{(m)}(t)^2\, dt$, either as the
+relative difference $\sqrt{D(m,m')/\{(S(m) + S(m'))/2\}}$ or as a
+functional concordance correlation
+\begin{equation}
+  \rho_c(m, m') = 1 - \frac{D(m, m')}{S(m) + S(m')}
+  (\#eq:ccc)
+\end{equation}
+which, unlike the ordinary correlation, also registers differences in
+the scale (shrinkage) of the curves.  The integrals are found by
+Simpson's rule on a fine grid of times; for model 6 the curve through
+the values at the knots is the natural cubic spline.
+
+
+``` r
+tg <- seq(0, 1, length.out = 2001)
+mbar <- mean(grainfill$ds)
+curves <- list(fm = rrcurves(theta.fm, Ps.obj, tg),
+               fmm = rrcurves(theta.fmm, Psm.obj, tg - mbar),
+               fmt = rrcurves(theta.fmt, Ps.obj, tg),
+               fmtm = rrcurves(theta.fmtm, Psm.obj, tg - mbar),
+               fmtb = rrcurves(theta, Ps.obj, tg),
+               fmncss = t(apply(ghat, 1, function(g)
+                 stats::splinefun(myds, g, method = "natural")(tg))))
+curves <- lapply(curves, function(C) C[gens, ])
+
+## Simpson's rule weights on [0, 1]
+w <- rep(c(2, 4), length.out = length(tg))
+w[c(1, length(tg))] <- 1
+w <- w * diff(tg[1:2]) / 3
+integ <- function(M) as.vector(M %*% w)
+
+mods <- names(curves)
+S <- sapply(curves, function(C) mean(integ(C^2)))
+D <- outer(mods, mods, Vectorize(function(a, b)
+  mean(integ((curves[[a]] - curves[[b]])^2))))
+dimnames(D) <- list(mods, mods)
+round(sqrt(D / outer(S, S, function(a, b) (a + b) / 2)), 3)  # relative difference
+##           fm   fmm   fmt  fmtm  fmtb fmncss
+## fm     0.000 0.126 0.074 0.073 0.235  0.259
+## fmm    0.126 0.000 0.147 0.147 0.279  0.276
+## fmt    0.074 0.147 0.000 0.001 0.236  0.221
+## fmtm   0.073 0.147 0.001 0.000 0.236  0.221
+## fmtb   0.235 0.279 0.236 0.236 0.000  0.298
+## fmncss 0.259 0.276 0.221 0.221 0.298  0.000
+round(1 - D / outer(S, S, "+"), 3)                           # concordance
+##           fm   fmm   fmt  fmtm  fmtb fmncss
+## fm     1.000 0.992 0.997 0.997 0.972  0.966
+## fmm    0.992 1.000 0.989 0.989 0.961  0.962
+## fmt    0.997 0.989 1.000 1.000 0.972  0.976
+## fmtm   0.997 0.989 1.000 1.000 0.972  0.976
+## fmtb   0.972 0.961 0.972 0.972 1.000  0.956
+## fmncss 0.966 0.962 0.976 0.976 0.956  1.000
+```
+
+Models 3 and 4 give the same curves, as translation invariance
+requires, while moving the origin changes the curves of the
+non-invariant models 1 and 2 by about
+13% of
+their size.  The curves of the fully invariant model 5 differ from
+those of models 1 to 4 by
+24
+to 28%,
+several times more than models 1, 3 and 4 differ from each other,
+even though the areas under the curves are almost perfectly
+correlated.
+
+The differences can be followed over time.  Figure
+\@ref(fig:curves-time) shows, at each time, the correlation across
+varieties between the curves of each model and those of model 5.
+
+
+``` r
+td <- do.call(rbind, lapply(setdiff(mods, "fmtb"), function(m)
+  data.frame(model = m, dc = 1207 * tg,
+             cor = sapply(seq_along(tg), function(k)
+               cor(curves[[m]][, k], curves$fmtb[, k])))))
+td$model <- factor(td$model, levels = setdiff(mods, "fmtb"))
+ggplot(td, aes(x = dc, y = cor, colour = model)) +
+  geom_line(linewidth = 0.8) +
+  labs(x = "degree days", y = "correlation with model 5")
+```
+
+```{r curves-time, echo = FALSE, purl = FALSE, out.width = "85%", fig.cap = "Correlation across varieties between the variety curves of each model and those of the fully invariant model 5, over degree days."}
+knitr::include_graphics("rrsplines/figures/curves-time-1.png")
+```
+
+The models disagree most early in grain fill, when the differences
+between varieties are smallest: at 0 degree days the correlations
+with model 5 are
+0.62 (model 1),
+0.70 (model 2) and
+0.77 (models 3
+and 4).  The area under the curve is dominated by the later period,
+when the varieties differ most and the models agree well, which is why
+the areas hardly distinguish the models.
 
 # References {-}

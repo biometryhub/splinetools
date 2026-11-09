@@ -288,12 +288,16 @@ theta.fm <- gencoef(fm, "Gen", c("", "ds", "mbf(zs)"))
 max(abs(predcoef(fm, "Gen", "ds", myds, A, drop = "Gen:dfac",
                  pworkspace = "10Gb") - theta.fm))
 
+theta.fmm <- gencoef(fmm, "Gen", c("", "dsm", "mbf(zs)"))
+theta.fmt <- predcoef(fmt, "Gen", "ds", myds, A, drop = "Gen:dfac",
+                      pworkspace = "10Gb")
+theta.fmtm <- predcoef(fmtm, "Gen", "dsm", mydsm, Am, drop = "Gen:dfac",
+                       pworkspace = "10Gb")
+
 auc.fm <- 1207 * rrarea(theta.fm, Ps.obj)
-auc.fmm <- 1207 * rrarea(gencoef(fmm, "Gen", c("", "dsm", "mbf(zs)")), Psm.obj)
-auc.fmt <- 1207 * rrarea(predcoef(fmt, "Gen", "ds", myds, A, drop = "Gen:dfac",
-                                  pworkspace = "10Gb"), Ps.obj)
-auc.fmtm <- 1207 * rrarea(predcoef(fmtm, "Gen", "dsm", mydsm, Am, drop = "Gen:dfac",
-                                   pworkspace = "10Gb"), Psm.obj)
+auc.fmm <- 1207 * rrarea(theta.fmm, Psm.obj)
+auc.fmt <- 1207 * rrarea(theta.fmt, Ps.obj)
+auc.fmtm <- 1207 * rrarea(theta.fmtm, Psm.obj)
 
 theta.cs <- gencoef(fmncss, "Gen", "mbf(cs)")
 ghat <- theta.cs %*% t(as.matrix(Cspl[, -1]))
@@ -304,7 +308,42 @@ AUC <- data.frame(fm = auc.fm[gens], fmm = auc.fmm[gens], fmt = auc.fmt[gens],
                   fmtm = auc.fmtm[gens], fmtb = auc.tb[gens],
                   fmncss = auc.ncss[gens], row.names = gens)
 pairs(AUC, pch = 20, cex = 0.6)
+
 round(cor(AUC), 3)
 
 AUC.rank <- apply(-AUC, 2, rank)
 head(AUC.rank[order(AUC.rank[, "fmtb"]), ], 20)
+
+tg <- seq(0, 1, length.out = 2001)
+mbar <- mean(grainfill$ds)
+curves <- list(fm = rrcurves(theta.fm, Ps.obj, tg),
+               fmm = rrcurves(theta.fmm, Psm.obj, tg - mbar),
+               fmt = rrcurves(theta.fmt, Ps.obj, tg),
+               fmtm = rrcurves(theta.fmtm, Psm.obj, tg - mbar),
+               fmtb = rrcurves(theta, Ps.obj, tg),
+               fmncss = t(apply(ghat, 1, function(g)
+                 stats::splinefun(myds, g, method = "natural")(tg))))
+curves <- lapply(curves, function(C) C[gens, ])
+
+## Simpson's rule weights on [0, 1]
+w <- rep(c(2, 4), length.out = length(tg))
+w[c(1, length(tg))] <- 1
+w <- w * diff(tg[1:2]) / 3
+integ <- function(M) as.vector(M %*% w)
+
+mods <- names(curves)
+S <- sapply(curves, function(C) mean(integ(C^2)))
+D <- outer(mods, mods, Vectorize(function(a, b)
+  mean(integ((curves[[a]] - curves[[b]])^2))))
+dimnames(D) <- list(mods, mods)
+round(sqrt(D / outer(S, S, function(a, b) (a + b) / 2)), 3)  # relative difference
+round(1 - D / outer(S, S, "+"), 3)                           # concordance
+
+td <- do.call(rbind, lapply(setdiff(mods, "fmtb"), function(m)
+  data.frame(model = m, dc = 1207 * tg,
+             cor = sapply(seq_along(tg), function(k)
+               cor(curves[[m]][, k], curves$fmtb[, k])))))
+td$model <- factor(td$model, levels = setdiff(mods, "fmtb"))
+ggplot(td, aes(x = dc, y = cor, colour = model)) +
+  geom_line(linewidth = 0.8) +
+  labs(x = "degree days", y = "correlation with model 5")
