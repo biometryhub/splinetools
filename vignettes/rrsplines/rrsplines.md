@@ -97,8 +97,10 @@ B-splines, with 14, 3 and 5 knots for run, range and time [following
 The residual variance changes smoothly over time through a cubic
 B-spline with 3 knots: the `varhet` function in `splinetools`, used
 with `own`, makes the residual variance at time $t$ equal to
-$\mathbf{b}(t)^T\boldsymbol{\alpha}$, and the basis is passed to it
-through an object that **must be called `Bs.vh`**.
+$\mathbf{b}(t)^T\boldsymbol{\alpha}$.  Because `own` passes only the
+arguments `order` and `kappa`, the basis is bound to `varhet` with
+`ownfun`, and the resulting function, `vh`, is the one named in `own`
+(see the Adaptive splines vignette).
 
 
 ``` r
@@ -111,8 +113,9 @@ Bs.dd <- Bspline(myds, 0, 1, 5, 3, xname = "ds")$Bs
 Bs.ru <- Bspline(sort(unique(grainfill$run)), 1, 28, 14, 3, xname = "run")$Bs
 Bs.ra <- Bspline(sort(unique(grainfill$range)), 1, 6, 3, 3, xname = "range")$Bs
 
-## Residual variance over time (used by varhet)
+## Residual variance over time: varhet with this basis bound by ownfun
 Bs.vh <- as.matrix(Bspline(mydc, 0, 1207, 3, 3, xname = "dc")$Bs[, -1])
+vh <- ownfun(varhet, Bs = Bs.vh)
 
 ## P-splines (6 knots, cubic, second differences) on scaled and centred time
 Ps.obj <- Pspline(myds, min(myds), max(myds), nknots = 6, 3, 2, xname = "ds")
@@ -245,7 +248,7 @@ fm <- asreml(gf ~ 1 + ds,
                mbf(ds) + mbf(ru) + mbf(ra) +
                mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
                mbf(ds):mbf(ru):mbf(ra),
-             residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+             residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
                               rep("V", dim(Bs.vh)[2]),
                               rep("P", dim(Bs.vh)[2])):Plot,
              mbf = list(zs = list(key = c("ds", "ds"), cov = "Zsp"),
@@ -260,7 +263,7 @@ fmm <- asreml(gf ~ 1 + dsm,
                 mbf(ds) + mbf(ru) + mbf(ra) +
                 mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
                 mbf(ds):mbf(ru):mbf(ra),
-              residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+              residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
                                rep("V", dim(Bs.vh)[2]),
                                rep("P", dim(Bs.vh)[2])):Plot,
               mbf = list(zs = list(key = c("dsm", "dsm"), cov = "Zsmp"),
@@ -301,7 +304,7 @@ fmt.call <- quote(asreml(gf ~ 1 + ds,
     Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),
-  residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+  residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
                    rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
   mbf = list(zs = list(key = c("ds", "ds"), cov = "Zsp"),
              ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
@@ -323,7 +326,7 @@ fmtm.call <- quote(asreml(gf ~ 1 + dsm,
     Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),
-  residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+  residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
                    rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
   mbf = list(zs = list(key = c("dsm", "dsm"), cov = "Zsmp"),
              ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
@@ -382,7 +385,7 @@ fmtb.call <- quote(asreml(gf ~ 1 + ds,
     mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),
-  residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+  residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
                    rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
   mbf = list(zs = list(key = c("ds", "ds"), cov = "Zsp"),
              as = list(key = c("ds", "ds"), cov = "Asp"),
@@ -421,7 +424,7 @@ fmcs <- asreml(gf ~ 1,
                  mbf(ds) + mbf(ru) + mbf(ra) +
                  mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
                  mbf(ds):mbf(ru):mbf(ra),
-               residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+               residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
                                 rep("V", dim(Bs.vh)[2]),
                                 rep("P", dim(Bs.vh)[2])):Plot,
                mbf = list(cs = list(key = c("ds", "ds"), cov = "Cs"),
@@ -460,7 +463,7 @@ fmncss <- asreml(gf ~ 1,
                    Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
                    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
                    mbf(ds):mbf(ru):mbf(ra),
-                 residual = ~ own(dfac, "varhet", rep(0.1, dim(Bs.vh)[2]),
+                 residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
                                   rep("V", dim(Bs.vh)[2]),
                                   rep("P", dim(Bs.vh)[2])):Plot,
                  mbf = list(cs = list(key = c("ds", "ds"), cov = "Cspl"),

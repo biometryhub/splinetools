@@ -28,6 +28,10 @@ This function provides the components for own to enable log-linear
 modelling of a diagonal variance matrix using B-splines.  It requires
 \code{Bs.vh} to exist in the parent frame.
 }
+\seealso{
+\code{\link{ownfun}} to bind the extra argument(s) instead of
+using a fixed global name
+}
 \author{
 Ari Verbyla (arunas.verbyla at adelaide.edu.au)
 }

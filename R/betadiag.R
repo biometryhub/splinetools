@@ -11,6 +11,8 @@
 ##' number of parameters in the diagonal structure
 ##' @return A list of the variance matrix and the derivative of the
 ##' variance matrix with respect to kappa
+##' @seealso \code{\link{ownfun}} to bind the extra argument(s) instead of
+##' using a fixed global name
 ##' @export
 ##' @details If the variable \code{mynsites} is a variate in R specifying
 ##' the number of sites, and \code{kappa <- rep(0.1, mynsites)}, the

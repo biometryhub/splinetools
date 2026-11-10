@@ -232,25 +232,41 @@ adapBs <- function(order, kappa, C = Bs) {
 }
 ```
 
-The matrix $\mathbf{B}_\lambda$ of \@ref(eq:lambda) is passed to
-`adapBs` through an object that **must be called `Bs`** and must exist
-when `asreml` is called; this is how additional arguments are passed
-to an `own` function.  $\mathbf{B}_\lambda$ is formed from a dummy set
-of values, one for each basis function of the B-spline being fitted.
-Trial and error may be required to find a number of knots that
-provides a stable fit.  The fit below leads to Figure
-\@ref(fig:ab-struct-fit), where the structured and unstructured
-adaptive B-spline fits are contrasted.
+`asreml` calls an `own` function with only two arguments, `order` and
+`kappa`, so the matrix $\mathbf{B}_\lambda$ of \@ref(eq:lambda) cannot
+be passed to `adapBs` directly.  The function `ownfun` solves this: it
+returns a version of `adapBs` with $\mathbf{B}_\lambda$ stored inside
+it, and the name of that function is given to `own`.  The function
+must be created at the top level of the session (the global
+environment), where `asreml` looks for it, and it must still exist
+when `predict` or `update` is used on the fit.  The other variance
+functions in `splinetools` that need extra arguments (`adapncss`,
+`varhet`, `boerPspl` and the `beta` functions) are used with `ownfun`
+in the same way.
+
+Alternatively, the default value of the `C` argument of `adapBs` is an
+object called `Bs`, so assigning $\mathbf{B}_\lambda$ to `Bs` and
+using `"adapBs"` in `own` gives the same fit.  `Bs` must then be
+overwritten for each new model, which also changes the variance
+function of every earlier fit that used it, so `ownfun` is preferred.
+
+$\mathbf{B}_\lambda$ is formed from a dummy set of values, one for
+each basis function of the B-spline being fitted.  Trial and error may
+be required to find a number of knots that provides a stable fit.  The
+fit below leads to Figure \@ref(fig:ab-struct-fit), where the
+structured and unstructured adaptive B-spline fits are contrasted.
 
 ```{r ab-struct, warning = FALSE}
 dummy.x <- 1:(dim(Bs20.df)[2] - 1)
 Bssp.obj <- Bspline(dummy.x, min(dummy.x), max(dummy.x), nknots = 3,
                     deg = 3, xname = "nbasis")
-Bs <- as.matrix(Bssp.obj$Bs[, -1]) * 100
+Bl7 <- as.matrix(Bssp.obj$Bs[, -1]) * 100
+adap7 <- ownfun(adapBs, C = Bl7)   # adapBs with C = Bl7 stored inside
+nl7 <- ncol(Bl7)
 
 fm7 <- asreml(accel ~ 1,
-              random = ~ own(mbf(bsp), "adapBs", rep(0.1, dim(Bs)[2]),
-                             rep("V", dim(Bs)[2]), rep("P", dim(Bs)[2])),
+              random = ~ own(mbf(bsp), "adap7", rep(0.1, nl7),
+                             rep("V", nl7), rep("P", nl7)),
               data = mcycle,
               mbf = list(bsp = list(key = c("times", "times"),
                                     cov = "Bs20.df")), maxit = 50)
@@ -339,22 +355,22 @@ band.plot(fm8.pred)
 
 Similarly, a structured adaptive P-spline can be fitted as follows.
 The smoothing parameter basis is now formed for the columns of
-`Zs.df`, and because `adapBs` always uses the object called `Bs`,
-**`Bs` must be overwritten** with this new basis before the model is
-fitted.  This is a limitation of `own`, which does not allow
-additional arguments to be passed directly.  Figure
-\@ref(fig:ap-struct-fit) compares the unstructured and structured
-adaptive P-spline fits.
+`Zs.df`, and `ownfun` creates a second variance function, `adap9`,
+that holds it.  Because `adap7` is unchanged, `fm7` can still be used
+with `predict` or `update`.  Figure \@ref(fig:ap-struct-fit) compares
+the unstructured and structured adaptive P-spline fits.
 
 ```{r ap-struct, warning = FALSE}
 Zdummy.x <- 1:(dim(Zs.df)[2] - 1)
 Pssp.obj <- Bspline(Zdummy.x, min(Zdummy.x), max(Zdummy.x), nknots = 3,
                     deg = 3, xname = "nbasis")
-Bs <- as.matrix(Pssp.obj$Bs[, -1]) * 100   # overwrites the Bs used for fm7
+Bl9 <- as.matrix(Pssp.obj$Bs[, -1]) * 100
+adap9 <- ownfun(adapBs, C = Bl9)   # fm7 still uses adap7
+nl9 <- ncol(Bl9)
 
 fm9 <- asreml(accel ~ mbf(Xs) - 1,
-              random = ~ own(mbf(Zs), "adapBs", rep(0.1, dim(Bs)[2]),
-                             rep("V", dim(Bs)[2]), rep("P", dim(Bs)[2])),
+              random = ~ own(mbf(Zs), "adap9", rep(0.1, nl9),
+                             rep("V", nl9), rep("P", nl9)),
               data = mcycle,
               mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
                          Zs = list(key = c("times", "times"), cov = "Zs.df")),
@@ -411,9 +427,10 @@ The `ncss` function provides the pieces.  Its `Zs.adap` component is
 $\boldsymbol{\Delta}_s$ as a data frame for use with `mbf`, and its
 `QGobj` component contains the knots, $\mathbf{Q}_s$ and
 $\mathbf{G}_s$.  The `adapncss` function, used with `own`, provides
-the variance matrix \@ref(eq:avar) and its derivatives.  It takes the
-`QG` object from an object that **must be called `myQG`**, in the same
-way that `adapBs` uses `Bs`.  If `myQG` has a component `Bs`, the
+the variance matrix \@ref(eq:avar) and its derivatives.  Its extra
+argument, `QGobj`, is the `QG` object, and it is bound with `ownfun`
+as for `adapBs` (its default is an object called `myQG`, the
+alternative to `ownfun`).  If the `QG` object has a component `Bs`, the
 smoothing parameters are modelled by a B-spline as in
 \@ref(eq:lambda), $\boldsymbol{\lambda} = \mathbf{B}_\lambda
 \boldsymbol{\xi}$, where `Bs` has one row for each interval between
@@ -423,9 +440,9 @@ $\boldsymbol{\xi}$.
 ```{r ancss-setup}
 ncss.obj <- ncss(mcycle$times, xname = "times")
 Dadap.df <- ncss.obj$Zs.adap
-myQG <- ncss.obj$QGobj
+qg <- ncss.obj$QGobj
 dim(Dadap.df)          # the first column holds the times
-length(myQG$hi)        # number of intervals, one lambda for each
+length(qg$hi)          # number of intervals, one lambda for each
 ```
 
 As a check, setting `Bs` to a single column of ones gives every
@@ -434,9 +451,10 @@ the same REML log-likelihood and fitted values as the ordinary NCSS
 fitted with the `Zs` component of the same `ncss` object.
 
 ```{r ancss-check, warning = FALSE}
-myQG$Bs <- matrix(1, length(myQG$hi), 1)
+qg10 <- modifyList(qg, list(Bs = matrix(1, length(qg$hi), 1)))
+ancss10 <- ownfun(adapncss, QGobj = qg10)
 fm10 <- asreml(accel ~ 1 + times,
-               random = ~ own(mbf(D), "adapncss", 0.01, "V", "P"),
+               random = ~ own(mbf(D), "ancss10", 0.01, "V", "P"),
                data = mcycle,
                mbf = list(D = list(key = c("times", "times"),
                                    cov = "Dadap.df")), maxit = 50)
@@ -457,14 +475,15 @@ be needed to find a number of knots that gives a stable fit; for
 these data 3 knots (5 smoothing parameters) works well.
 
 ```{r ancss-fit, warning = FALSE}
-mid <- (myQG$knots[-1] + myQG$knots[-length(myQG$knots)]) / 2
+mid <- (qg$knots[-1] + qg$knots[-length(qg$knots)]) / 2
 lam.obj <- Bspline(mid, min(mid), max(mid), nknots = 3, deg = 3,
                    xname = "mid")
-myQG$Bs <- as.matrix(lam.obj$Bs[, -1])
-nlam <- ncol(myQG$Bs)
+Bl11 <- as.matrix(lam.obj$Bs[, -1])
+ancss11 <- ownfun(adapncss, QGobj = modifyList(qg, list(Bs = Bl11)))
+nlam <- ncol(Bl11)
 
 fm11 <- asreml(accel ~ 1 + times,
-               random = ~ own(mbf(D), "adapncss", rep(0.01, nlam),
+               random = ~ own(mbf(D), "ancss11", rep(0.01, nlam),
                               rep("V", nlam), rep("P", nlam)),
                data = mcycle,
                mbf = list(D = list(key = c("times", "times"),
@@ -505,24 +524,24 @@ about 35 ms seen in Figure \@ref(fig:ancss-compare).
 ```{r ancss-lambda, fig.cap = "Estimated smoothing parameter for each interval between knots (log scale) for the adaptive NCSS."}
 xi.hat <- summary(fm11)$varcomp$component[1:nlam]
 lambda.df <- data.frame(times = mid,
-                        lambda = as.vector(myQG$Bs %*% xi.hat))
+                        lambda = as.vector(Bl11 %*% xi.hat))
 ggplot(lambda.df, aes(x = times, y = lambda)) +
   geom_line() + scale_y_log10() +
   labs(x = "time (ms)", y = "smoothing parameter")
 ```
 
 A free smoothing parameter for every interval can be fitted by
-leaving out the `Bs` component of `myQG`.  For these data that means
-`r length(myQG$hi)` smoothing parameters for `r nrow(mcycle)`
+leaving out the `Bs` component of the `QG` object.  For these data
+that means `r length(qg$hi)` smoothing parameters for `r nrow(mcycle)`
 observations, and most of the estimates are singular or at the
 boundary, so modelling $\boldsymbol{\lambda}$ with a B-spline is
 preferred.
 
 ```{r ancss-free, eval = FALSE}
-myQG$Bs <- NULL
-nint <- length(myQG$hi)
+ancss12 <- ownfun(adapncss, QGobj = qg)   # qg has no Bs component
+nint <- length(qg$hi)
 fm12 <- asreml(accel ~ 1 + times,
-               random = ~ own(mbf(D), "adapncss", rep(0.01, nint),
+               random = ~ own(mbf(D), "ancss12", rep(0.01, nint),
                               rep("V", nint), rep("P", nint)),
                data = mcycle,
                mbf = list(D = list(key = c("times", "times"),

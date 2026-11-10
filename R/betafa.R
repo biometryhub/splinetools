@@ -14,6 +14,8 @@
 ##' specified in R exactly using that name.
 ##' @return A list of the variance matrix and the derivative of the
 ##' variance matrix with respect to kappa
+##' @seealso \code{\link{ownfun}} to bind the extra argument(s) instead of
+##' using a fixed global name
 ##' @export
 ##' @details If the variable \code{mynsites} is a variate in R specifying the number of
 ##' sites, and \code{kappa <- c(rep(0.1, mynsites*(mynsites+1)/2))}, the model term in

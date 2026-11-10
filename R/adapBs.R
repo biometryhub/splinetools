@@ -12,6 +12,8 @@
 ##' @return A list of the variance matrix and the derivative of the
 ##' variance matrix with respect to kappa
 ##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
+##' @seealso \code{\link{ownfun}} to bind the extra argument(s) instead of
+##' using a fixed global name
 ##' @export
 ##'
 adapBs <- function(order, kappa, C=Bs){

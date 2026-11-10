@@ -15,6 +15,8 @@
 ##' @return A list consisting of the variance matrix and the derivatiaves
 ##' of the variance matrix with respect to kappa
 ##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
+##' @seealso \code{\link{ownfun}} to bind the extra argument(s) instead of
+##' using a fixed global name
 ##' @export
 ##'
 varhet <- function (order, kappa, Bs = Bs.vh)

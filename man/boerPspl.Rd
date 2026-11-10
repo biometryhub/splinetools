@@ -28,6 +28,10 @@ P-spline Penalty own function for Boer formulation
 This function calculates the inverse penalty to be used as a variance matrix and also
 the derivative of the variance matrix
 }
+\seealso{
+\code{\link{ownfun}} to bind the extra argument(s) instead of
+using a fixed global name
+}
 \author{
 Ari Verbyla (arunas.verbyla at adelaide.edu.au)
 }

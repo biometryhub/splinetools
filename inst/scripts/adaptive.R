@@ -86,11 +86,13 @@ band.plot(fm6a.pred)
 dummy.x <- 1:(dim(Bs20.df)[2] - 1)
 Bssp.obj <- Bspline(dummy.x, min(dummy.x), max(dummy.x), nknots = 3,
                     deg = 3, xname = "nbasis")
-Bs <- as.matrix(Bssp.obj$Bs[, -1]) * 100
+Bl7 <- as.matrix(Bssp.obj$Bs[, -1]) * 100
+adap7 <- ownfun(adapBs, C = Bl7)   # adapBs with C = Bl7 stored inside
+nl7 <- ncol(Bl7)
 
 fm7 <- asreml(accel ~ 1,
-              random = ~ own(mbf(bsp), "adapBs", rep(0.1, dim(Bs)[2]),
-                             rep("V", dim(Bs)[2]), rep("P", dim(Bs)[2])),
+              random = ~ own(mbf(bsp), "adap7", rep(0.1, nl7),
+                             rep("V", nl7), rep("P", nl7)),
               data = mcycle,
               mbf = list(bsp = list(key = c("times", "times"),
                                     cov = "Bs20.df")), maxit = 50)
@@ -143,11 +145,13 @@ band.plot(fm8.pred)
 Zdummy.x <- 1:(dim(Zs.df)[2] - 1)
 Pssp.obj <- Bspline(Zdummy.x, min(Zdummy.x), max(Zdummy.x), nknots = 3,
                     deg = 3, xname = "nbasis")
-Bs <- as.matrix(Pssp.obj$Bs[, -1]) * 100   # overwrites the Bs used for fm7
+Bl9 <- as.matrix(Pssp.obj$Bs[, -1]) * 100
+adap9 <- ownfun(adapBs, C = Bl9)   # fm7 still uses adap7
+nl9 <- ncol(Bl9)
 
 fm9 <- asreml(accel ~ mbf(Xs) - 1,
-              random = ~ own(mbf(Zs), "adapBs", rep(0.1, dim(Bs)[2]),
-                             rep("V", dim(Bs)[2]), rep("P", dim(Bs)[2])),
+              random = ~ own(mbf(Zs), "adap9", rep(0.1, nl9),
+                             rep("V", nl9), rep("P", nl9)),
               data = mcycle,
               mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
                          Zs = list(key = c("times", "times"), cov = "Zs.df")),
@@ -167,13 +171,14 @@ band.plot(fm9.pred)
 
 ncss.obj <- ncss(mcycle$times, xname = "times")
 Dadap.df <- ncss.obj$Zs.adap
-myQG <- ncss.obj$QGobj
+qg <- ncss.obj$QGobj
 dim(Dadap.df)          # the first column holds the times
-length(myQG$hi)        # number of intervals, one lambda for each
+length(qg$hi)          # number of intervals, one lambda for each
 
-myQG$Bs <- matrix(1, length(myQG$hi), 1)
+qg10 <- modifyList(qg, list(Bs = matrix(1, length(qg$hi), 1)))
+ancss10 <- ownfun(adapncss, QGobj = qg10)
 fm10 <- asreml(accel ~ 1 + times,
-               random = ~ own(mbf(D), "adapncss", 0.01, "V", "P"),
+               random = ~ own(mbf(D), "ancss10", 0.01, "V", "P"),
                data = mcycle,
                mbf = list(D = list(key = c("times", "times"),
                                    cov = "Dadap.df")), maxit = 50)
@@ -186,14 +191,15 @@ fm10a <- asreml(accel ~ 1 + times, random = ~ mbf(Z), data = mcycle,
 c(adapncss = fm10$loglik, ncss = fm10a$loglik)
 max(abs(fitted(fm10) - fitted(fm10a)))
 
-mid <- (myQG$knots[-1] + myQG$knots[-length(myQG$knots)]) / 2
+mid <- (qg$knots[-1] + qg$knots[-length(qg$knots)]) / 2
 lam.obj <- Bspline(mid, min(mid), max(mid), nknots = 3, deg = 3,
                    xname = "mid")
-myQG$Bs <- as.matrix(lam.obj$Bs[, -1])
-nlam <- ncol(myQG$Bs)
+Bl11 <- as.matrix(lam.obj$Bs[, -1])
+ancss11 <- ownfun(adapncss, QGobj = modifyList(qg, list(Bs = Bl11)))
+nlam <- ncol(Bl11)
 
 fm11 <- asreml(accel ~ 1 + times,
-               random = ~ own(mbf(D), "adapncss", rep(0.01, nlam),
+               random = ~ own(mbf(D), "ancss11", rep(0.01, nlam),
                               rep("V", nlam), rep("P", nlam)),
                data = mcycle,
                mbf = list(D = list(key = c("times", "times"),
@@ -215,15 +221,15 @@ band.plot(fm11.pred)
 
 xi.hat <- summary(fm11)$varcomp$component[1:nlam]
 lambda.df <- data.frame(times = mid,
-                        lambda = as.vector(myQG$Bs %*% xi.hat))
+                        lambda = as.vector(Bl11 %*% xi.hat))
 ggplot(lambda.df, aes(x = times, y = lambda)) +
   geom_line() + scale_y_log10() +
   labs(x = "time (ms)", y = "smoothing parameter")
 
-# myQG$Bs <- NULL
-# nint <- length(myQG$hi)
+# ancss12 <- ownfun(adapncss, QGobj = qg)   # qg has no Bs component
+# nint <- length(qg$hi)
 # fm12 <- asreml(accel ~ 1 + times,
-#                random = ~ own(mbf(D), "adapncss", rep(0.01, nint),
+#                random = ~ own(mbf(D), "ancss12", rep(0.01, nint),
 #                               rep("V", nint), rep("P", nint)),
 #                data = mcycle,
 #                mbf = list(D = list(key = c("times", "times"),

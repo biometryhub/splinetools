@@ -16,6 +16,8 @@
 ##' \code{Penalty} component of the \code{Pspline} object.
 ##' @return Both the variance matrix and its derivative to be used with \code{own} for model fitting
 ##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
+##' @seealso \code{\link{ownfun}} to bind the extra argument(s) instead of
+##' using a fixed global name
 ##' @export
 ##'
 boerPspl <- function(order, kappa, Jg = Penalty) {

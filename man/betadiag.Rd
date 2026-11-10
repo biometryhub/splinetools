@@ -30,3 +30,7 @@ the number of sites, and \code{kappa <- rep(0.1, mynsites)}, the
 model term in asreml is
 \code{own(mbf("wv"), "betadiag", kappa, rep("V", mynsites), rep("P", mynsites))}
 }
+\seealso{
+\code{\link{ownfun}} to bind the extra argument(s) instead of
+using a fixed global name
+}

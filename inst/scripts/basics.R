@@ -109,10 +109,10 @@ PsMB.obj <- Pspline(xx, min(xx), max(xx), nknots = 20, deg = 3, order = 2,
                     xname = "times", method = "Boer")
 Xs.df <- PsMB.obj$Xs
 Bs.df <- PsMB.obj$Bs
-Penalty <- PsMB.obj$Penalty
+boer4 <- ownfun(boerPspl, Jg = PsMB.obj$Penalty)
 
 fm4 <- asreml(accel ~ mbf(Xs) - 1,
-              random = ~ own(mbf(Bs), "boerPspl", 0.1, "V", "P"),
+              random = ~ own(mbf(Bs), "boer4", 0.1, "V", "P"),
               mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
                          Bs = list(key = c("times", "times"), cov = "Bs.df")),
               data = mcycle)

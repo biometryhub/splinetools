@@ -25,6 +25,10 @@ Adaptive B-spline function
 This function is used in own for constructing the required components
 for adaptive B-spline models in asreml
 }
+\seealso{
+\code{\link{ownfun}} to bind the extra argument(s) instead of
+using a fixed global name
+}
 \author{
 Ari Verbyla (arunas.verbyla at adelaide.edu.au)
 }

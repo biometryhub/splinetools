@@ -567,9 +567,16 @@ boerPspl <- function(order, kappa, Jg = Penalty) {
 }
 ```
 
-Note that `boerPspl` takes the penalty matrix from an object called
-`Penalty`, which must exist when `asreml` is called; this is how
-additional arguments are passed to an `own` function.
+`asreml` calls an `own` function with only two arguments, `order` and
+`kappa`, so the penalty matrix `Jg` cannot be passed to `boerPspl`
+directly.  The function `ownfun` returns a version of `boerPspl` with
+the penalty matrix stored inside it, and the name of that function is
+given to `own`.  It must be created at the top level of the session
+(the global environment), where `asreml` looks for it.  Alternatively,
+the default value of `Jg` is an object called `Penalty`, so assigning
+the penalty matrix to `Penalty` and using `"boerPspl"` in `own` gives
+the same fit; `ownfun` avoids having to overwrite `Penalty` for each
+new model.
 
 
 ``` r
@@ -577,10 +584,10 @@ PsMB.obj <- Pspline(xx, min(xx), max(xx), nknots = 20, deg = 3, order = 2,
                     xname = "times", method = "Boer")
 Xs.df <- PsMB.obj$Xs
 Bs.df <- PsMB.obj$Bs
-Penalty <- PsMB.obj$Penalty
+boer4 <- ownfun(boerPspl, Jg = PsMB.obj$Penalty)
 
 fm4 <- asreml(accel ~ mbf(Xs) - 1,
-              random = ~ own(mbf(Bs), "boerPspl", 0.1, "V", "P"),
+              random = ~ own(mbf(Bs), "boer4", 0.1, "V", "P"),
               mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
                          Bs = list(key = c("times", "times"), cov = "Bs.df")),
               data = mcycle)

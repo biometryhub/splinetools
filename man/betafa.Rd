@@ -37,3 +37,7 @@ c(rep("P", mynsites), fac.con))}
 where \code{fac.con} defines the constaints for the factor parameters.  For example
 for an FA(2), \code{fac.con <- c(rep("U", mynsites), "F", rep("U", mynsites-1))}
 }
+\seealso{
+\code{\link{ownfun}} to bind the extra argument(s) instead of
+using a fixed global name
+}

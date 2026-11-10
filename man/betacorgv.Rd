@@ -31,3 +31,7 @@ asreml is
 \code{own(mbf("wv"), "betacorgv", kappa, c(rep("R", mynsites*(mynsites-1)/2),
 rep("V", 1)), c(rep("U", mynsites*(mynsites-1)/2, "P")))}
 }
+\seealso{
+\code{\link{ownfun}} to bind the extra argument(s) instead of
+using a fixed global name
+}
