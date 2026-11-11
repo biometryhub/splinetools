@@ -94,9 +94,10 @@ rrcurves <- function(coef, Ps.obj, x, deriv = 0) {
 ##'
 ##' Calculates the area under each curve between \code{lower} and
 ##' \code{upper}.  The integrals of the basis functions are calculated
-##' exactly (by Gauss-Legendre quadrature between knots, which is exact
-##' for the piecewise polynomials involved), so the area is a linear
-##' function of the coefficients.  If the variance matrix of the
+##' exactly: those of the B-splines by \code{\link{BsplineArea}}, and
+##' those of \eqn{Z(x) = B(x)\Delta} as the B-spline integrals times
+##' \eqn{\Delta}.  The area is therefore a linear function of the
+##' coefficients.  If the variance matrix of the
 ##' coefficients is supplied, standard errors are also returned.
 ##'
 ##' @title Area under random regression P-spline curves
@@ -121,17 +122,12 @@ rrarea <- function(coef, Ps.obj, lower = NULL, upper = NULL, vcov = NULL) {
     if (is.null(lower)) lower <- knots[deg + 1]
     if (is.null(upper)) upper <- knots[deg + Ps.obj$nknots]
     if (upper <= lower) stop("upper must be greater than lower.\n")
-    ## Gauss-Legendre (5 points, exact to degree 9) on each piece between knots
-    gl.x <- c(-0.9061798459386640, -0.5384693101056831, 0, 0.5384693101056831,
-              0.9061798459386640)
-    gl.w <- c(0.2369268850561891, 0.4786286704993665, 0.5688888888888889,
-              0.4786286704993665, 0.2369268850561891)
-    br <- sort(unique(c(lower, upper, knots[knots > lower & knots < upper])))
-    a <- br[-length(br)]
-    b <- br[-1]
-    xq <- as.vector(outer(gl.x, b - a) / 2 + rep((a + b) / 2, each = length(gl.x)))
-    wq <- as.vector(outer(gl.w, (b - a) / 2))
-    w <- colSums(wq * .rrA(Ps.obj, xq))       # integral of each basis function
+    if (is.null(Ps.obj$Delta))
+        stop("Ps.obj must be a Pspline object using the EilersMarx method.\n")
+    ## integrals of the basis [1, x, B(x) Delta]
+    BA <- splinetools::BsplineArea(NULL, knots[deg + 1], knots[deg + Ps.obj$nknots],
+                                   Ps.obj$nknots, deg, lower = lower, upper = upper)
+    w <- c(upper - lower, (upper^2 - lower^2) / 2, as.vector(BA %*% Ps.obj$Delta))
     if (ncol(coef) != length(w))
         stop("coef must have ", length(w), " columns, one for each basis function.\n")
     Area <- as.vector(coef %*% w)

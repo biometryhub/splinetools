@@ -55,6 +55,16 @@ test_that("rrarea matches numerical integration, over sub-intervals too", {
   }
 })
 
+test_that("BsplineArea matches numerical integration of each basis function", {
+  for (deg in 2:3) for (lim in list(c(0, 1), c(0.13, 0.71), c(0.4, 0.45))) {
+    ba <- BsplineArea(NULL, 0, 1, nknots = 6, deg = deg, lower = lim[1], upper = lim[2])
+    num <- sapply(seq_along(ba), function(j)
+      integrate(function(x) bbase(x, 0, 1, 6, deg, integral = FALSE)$Bs[, j],
+                lim[1], lim[2], rel.tol = 1e-12)$value)
+    expect_equal(ba, num, tolerance = 1e-9)
+  }
+})
+
 test_that("rrarea standard errors use the block of vcov for each row", {
   V <- diag(24) * 0.5
   res <- rrarea(cf, Ps, vcov = V)

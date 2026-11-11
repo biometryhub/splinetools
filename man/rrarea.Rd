@@ -30,9 +30,10 @@ Area under random regression P-spline curves
 \details{
 Calculates the area under each curve between \code{lower} and
 \code{upper}.  The integrals of the basis functions are calculated
-exactly (by Gauss-Legendre quadrature between knots, which is exact
-for the piecewise polynomials involved), so the area is a linear
-function of the coefficients.  If the variance matrix of the
+exactly: those of the B-splines by \code{\link{BsplineArea}}, and
+those of \eqn{Z(x) = B(x)\Delta} as the B-spline integrals times
+\eqn{\Delta}.  The area is therefore a linear function of the
+coefficients.  If the variance matrix of the
 coefficients is supplied, standard errors are also returned.
 }
 \author{
