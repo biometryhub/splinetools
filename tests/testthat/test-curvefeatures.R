@@ -105,3 +105,36 @@ test_that("argument checks", {
   expect_error(curveextrema(th, sb, lower = -1), "within the range")
   expect_error(curveextrema(th, sb, deriv = 3), "less than the degree")
 })
+
+test_that("features are exact for quintic (degree 5) P-splines", {
+  x5 <- seq(0, 1, length = 41)
+  P5 <- Pspline(x5, 0, 1, nknots = 8, deg = 5, order = 3, xname = "x")
+  s5 <- splinebasis(P5)
+  expect_equal(s5$degree, 5)
+  set.seed(12)
+  th5 <- matrix(rnorm(3 * s5$ncol), 3)
+  ## derivatives up to the third against numerical derivatives
+  xx <- seq(0.03, 0.97, by = 0.07); h <- 1e-5
+  for (r in 1:3) {
+    num <- (curvevalues(th5, s5, xx + h, r - 1) - curvevalues(th5, s5, xx - h, r - 1)) / (2 * h)
+    expect_equal(unname(curvevalues(th5, s5, xx, r)), unname(num), tolerance = 1e-5)
+  }
+  ## maximum rate against a fine grid
+  tg5 <- seq(0, 1, length = 50001)
+  R1 <- curvevalues(th5, s5, tg5, 1)
+  cf <- curvefeatures(th5, s5, feature = "maxrate")
+  expect_equal(cf$value, unname(apply(R1, 1, max)), tolerance = 1e-7)
+  expect_equal(cf$x, tg5[apply(R1, 1, which.max)], tolerance = 1e-4)
+  ## the confidence set (test inversion) end points against the grid
+  V <- diag(s5$ncol) * 0.01; z <- qnorm(0.975)
+  fd <- curvefeatures(th5, s5, V, feature = "maxrate")
+  A2 <- splinetools:::.ppbasis(s5, tg5, 2)
+  for (i in which(!is.na(fd$x.lwr))) {
+    f <- as.vector(A2 %*% th5[i, ])^2 - z^2 * rowSums((A2 %*% V) * A2)
+    ins <- f <= 0; i0 <- which.min(abs(tg5 - fd$x[i]))
+    lo <- i0; while (lo > 1 && ins[lo - 1]) lo <- lo - 1
+    hi <- i0; while (hi < length(tg5) && ins[hi + 1]) hi <- hi + 1
+    ## the grid end points lie within one grid step inside the exact ones
+    expect_lt(max(abs(c(fd$x.lwr[i], fd$x.upr[i]) - tg5[c(lo, hi)])), 2 * diff(tg5[1:2]))
+  }
+})

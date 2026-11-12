@@ -830,16 +830,34 @@ The maximum rate is $g'(t^*)$, where $g''(t^*) = 0$.  Its prediction
 error variance follows from the delta method: at $t^*$ the location
 does not contribute, so the variance is
 $\mathbf{a}'(t^*)^T\mathbf{V}\mathbf{a}'(t^*)$.  The time $t^*$ is
-harder.  For a cubic spline $g''$ is linear on each piece,
-$b_0 + b_1 u$, and $t^*$ is the ratio $-b_0/b_1$ of two linear
-functions of $\boldsymbol{\theta}$; this is Fieller's problem, and a
-standard error from the delta method can be misleading when the
-denominator (the curvature of the rate) is poorly determined.
-`curvefeatures` gives the Fieller interval: the set of $t$ for which
-$H_0: g''(t) = 0$ is not rejected,
+harder.  For a spline of degree $p$, $g''$ is piecewise polynomial of
+degree $p - 2$, and $t^*$ is a root of $g''$ in the interval between
+knots where it changes sign from positive to negative.  For the cubic
+splines used here $g''$ is continuous and piecewise linear: between
+successive knots $\kappa_j$ and $\kappa_{j+1}$ (here the knots of all
+the terms of the total curve) it interpolates linearly between the
+second derivatives at the knots, $\gamma_j = g''(\kappa_j)$ and
+$\gamma_{j+1}$, which are linear functions of $\boldsymbol{\theta}$, so
+that $t^* = \kappa_j + h_j\gamma_j/(\gamma_j - \gamma_{j+1})$, with
+$h_j = \kappa_{j+1} - \kappa_j$: a ratio of two linear functions of
+$\boldsymbol{\theta}$.  This is Fieller's problem, and a standard error
+from the delta method can be misleading when the denominator, which is
+proportional to the third derivative of $g$ (the curvature of the
+rate), is poorly determined.  `curvefeatures` gives the set of $t$ for
+which $H_0: g''(t) = 0$ is not rejected,
 $\{t : (\mathbf{a}''(t)^T\hat{\boldsymbol\theta})^2 \le z^2\,
 \mathbf{a}''(t)^T\mathbf{V}\mathbf{a}''(t)\}$, which can be
-asymmetric.  Because $\mathbf{V}$ is the prediction error variance of
+asymmetric.  For a cubic spline it is Fieller's interval; for higher
+degrees, such as the quintic splines often used when derivatives are
+of interest, $t^*$ has no closed form, but the same set is a valid
+(generalised Fieller) interval, and its end points are again found
+exactly, as roots of a polynomial on each interval.  The set is the
+inverted prediction interval used for calibration by @vckw99 (section
+4.4), here for $g''$ with target value 0.  `curvecalibrate` gives it
+for any target value and derivative, for example the time at which a
+variety reaches a given ear weight or at which its rate of grain fill
+falls to a given level, with the variance of the target if it is a new
+observation.  Because $\mathbf{V}$ is the prediction error variance of
 random effects, these are prediction intervals.
 
 ```{r maxrate}

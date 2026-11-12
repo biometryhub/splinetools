@@ -368,13 +368,16 @@ curveextrema <- function(coef, basis, deriv = 0, lower = NULL, upper = NULL) {
     c(lower, upper)
 }
 
-## Internal: Fieller-type confidence set for the location of an extremum of
-## g^(r): the set of x where H0: g^(r+1)(x) = 0 is not rejected,
-## f(x) = (a^(r+1)(x)' theta)^2 - z^2 a^(r+1)(x)' V a^(r+1)(x) <= 0.
-## On each piece f is a polynomial, so the boundaries are exact roots.
-## Returns the connected component containing x0, with flags for a set of
-## several parts and for a component reaching an end of the range.
-.fieller1 <- function(theta, V, sb, r, x0, z, lower, upper) {
+## Internal: inverted prediction interval (Verbyla et al., 1999, section
+## 4.4).  The set of x at which g^(d)(x) is consistent with the value y0,
+##   f(x) = (y0 - a^(d)(x)' theta)^2 - z^2 {var0 + a^(d)(x)' V a^(d)(x)} <= 0,
+## where var0 is the variance of y0 (0 for a fixed target).  On each piece
+## f is a polynomial, so the boundaries are exact roots.  Returns the
+## connected component containing x0, the number of parts of the whole set,
+## and whether the component reaches an end of the range.  The location of
+## an extremum of g^(r) is the case d = r + 1, y0 = 0, var0 = 0 (a Fieller
+## interval for cubic splines).
+.invset <- function(theta, V, sb, d, y0, var0, x0, z, lower, upper) {
     pp <- sb$pp
     a <- pp$m - pp$h; b <- pp$m + pp$h
     scale <- upper - lower
@@ -385,9 +388,11 @@ curveextrema <- function(coef, basis, deriv = 0, lower = NULL, upper = NULL) {
         out
     }
     for (j in which(b > lower & a < upper)) {
-        D <- .pderiv(pp$C[[j]], r + 1)            # rows: powers of u
+        D <- .pderiv(pp$C[[j]], d) / pp$h[j]^d      # rows: powers of u
         p <- as.vector(D %*% theta)
+        p[1] <- p[1] - y0
         M <- D %*% V %*% t(D)
+        M[1, 1] <- M[1, 1] + var0
         k <- nrow(D)
         f <- pconv(p, p)
         for (i1 in 1:k) for (i2 in 1:k) f[i1 + i2 - 1] <- f[i1 + i2 - 1] - z^2 * M[i1, i2]
@@ -406,8 +411,8 @@ curveextrema <- function(coef, basis, deriv = 0, lower = NULL, upper = NULL) {
     cand <- .uniqtol(c(cand, x0), scale, 1e-9)
     n <- length(cand)
     mid <- (cand[-1] + cand[-n]) / 2
-    A1 <- .ppbasis(sb, mid, r + 1)
-    fm <- as.vector(A1 %*% theta)^2 - z^2 * rowSums((A1 %*% V) * A1)
+    A1 <- .ppbasis(sb, mid, d)
+    fm <- (as.vector(A1 %*% theta) - y0)^2 - z^2 * (var0 + rowSums((A1 %*% V) * A1))
     inside <- fm <= 0                                 # segment i is [cand[i], cand[i+1]]
     if (!any(inside)) return(c(lwr = NA, upr = NA, parts = 0, open = NA))
     ## segments touching x0
@@ -422,6 +427,33 @@ curveextrema <- function(coef, basis, deriv = 0, lower = NULL, upper = NULL) {
     lwr <- cand[lo]; upr <- cand[hi + 1]
     c(lwr = lwr, upr = upr, parts = parts,
       open = (lwr <= lower + 1e-9 * scale) || (upr >= upper - 1e-9 * scale))
+}
+
+## Internal: location of an extremum of g^(r) (Fieller-type interval)
+.fieller1 <- function(theta, V, sb, r, x0, z, lower, upper)
+    .invset(theta, V, sb, r + 1, 0, 0, x0, z, lower, upper)
+
+## Internal: all x in [lower, upper] with g^(d)(x) = y0, exactly
+.solve1 <- function(theta, sb, d, y0, lower, upper) {
+    pp <- sb$pp
+    a <- pp$m - pp$h; b <- pp$m + pp$h
+    out <- numeric(0)
+    for (j in which(b > lower & a < upper)) {
+        p <- as.vector(.pderiv(pp$C[[j]], d) %*% theta) / pp$h[j]^d
+        p[1] <- p[1] - y0
+        mx <- max(abs(p))
+        if (mx == 0) next                          # identically equal: skip
+        p[abs(p) < 1e-12 * mx] <- 0
+        nz <- which(p != 0)
+        dd <- max(nz) - 1
+        if (dd < 1) next
+        rt <- polyroot(p[1:(dd + 1)])
+        rt <- Re(rt[abs(Im(rt)) < 1e-7 * pmax(1, Mod(rt))])
+        rt <- rt[rt >= -1 - 1e-9 & rt <= 1 + 1e-9]
+        tt <- pp$m[j] + pp$h[j] * pmin(pmax(rt, -1), 1)
+        out <- c(out, tt[tt >= lower & tt <= upper])
+    }
+    .uniqtol(out, upper - lower, 1e-9)
 }
 
 ## Internal: global feature of one curve (value, location, and the rows of
@@ -456,9 +488,26 @@ curveextrema <- function(coef, basis, deriv = 0, lower = NULL, upper = NULL) {
 ##' the set of \eqn{x} at which \eqn{H_0: g^{(r+1)}(x) = 0} is not rejected,
 ##' \deqn{\{x : (a^{(r+1)}(x)^T\hat\theta)^2 \le z^2\,
 ##'   a^{(r+1)}(x)^T V a^{(r+1)}(x)\},}
-##' is a confidence set for \eqn{x^*}.  For the maximum rate of a cubic
-##' spline, \eqn{g''} is linear on each piece and \eqn{x^*} is a ratio of
-##' two linear functions of \eqn{\theta}, and this is Fieller's interval.
+##' is a confidence set for \eqn{x^*}, for a spline of any degree
+##' \eqn{p}.  It is valid because \eqn{a^{(r+1)}(x)^T\hat\theta} is normal
+##' for each fixed \eqn{x}, and on each interval between knots the
+##' inequality is polynomial (of degree \eqn{2(p - r - 1)} in \eqn{x}), so
+##' its end points are found exactly.  For the maximum rate of a cubic
+##' spline (\eqn{p = 3}), \eqn{g''} is continuous and piecewise linear,
+##' interpolating the second derivatives \eqn{\gamma_j = g''(\kappa_j)} at
+##' the knots, which are linear in \eqn{\theta}; if \eqn{g''} changes sign
+##' from positive to negative between \eqn{\kappa_j} and
+##' \eqn{\kappa_{j+1}}, then
+##' \eqn{x^* = \kappa_j + h_j\gamma_j/(\gamma_j - \gamma_{j+1})} with
+##' \eqn{h_j = \kappa_{j+1} - \kappa_j}, a ratio of two linear functions of
+##' \eqn{\theta}, and within that interval the set is Fieller's interval.
+##' For higher degrees (for example quintic splines, often used when
+##' derivatives are of interest) \eqn{x^*} is a root of a polynomial with
+##' no closed form, and the set is a generalised Fieller interval.  It is
+##' the inverted prediction interval used for calibration by Verbyla et
+##' al. (1999, section 4.4), with target value 0 for \eqn{g^{(r+1)}};
+##' \code{\link{curvecalibrate}} gives it for any target value and
+##' derivative.
 ##' The interval can be asymmetric about \eqn{x^*}, and can reach an end of
 ##' the range (\code{x.open}).  The whole set also contains neighbourhoods
 ##' of the other turning points of \eqn{g^{(r)}} (where \eqn{g^{(r+1)}} is
@@ -520,8 +569,8 @@ curveextrema <- function(coef, basis, deriv = 0, lower = NULL, upper = NULL) {
 ##' standard errors standard deviations of the draws, and \code{p.mode} is
 ##' also given.
 ##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
-##' @seealso \code{\link{curveextrema}}, \code{\link{splinebasis}},
-##' \code{\link{rrarea}}
+##' @seealso \code{\link{curveextrema}}, \code{\link{curvecalibrate}},
+##' \code{\link{splinebasis}}, \code{\link{rrarea}}
 ##' @examples
 ##' x <- seq(0, 1, length = 21)
 ##' Ps <- Pspline(x, 0, 1, nknots = 6, deg = 3, order = 2, xname = "x")
