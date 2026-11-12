@@ -271,6 +271,16 @@ predcoef <- function(asr, factor = "Gen", xname, x, basis, drop = NULL,
     gen <- tm[startsWith(tm, factor) & !(tm %in% drop)]
     bad <- setdiff(total, tm)
     if (length(bad) > 0) stop("terms in total not in the model: ", paste(bad, collapse = ", "), ".\n")
+    st <- .splinfo(asr)
+    if (!is.null(st) && xname %in% st$variable) {
+        d <- .asrdata(asr)
+        if (is.null(d) || !all(x %in% d[[xname]]) ||
+            !all(st$full.rank[st$variable == xname] %in% TRUE))
+            warning("the model has an spl(", xname, ") term: predict() interpolates it ",
+                    "linearly between the data values, and an spl() that is not of full ",
+                    "rank cannot be reconstructed; predict at the data values only, with ",
+                    "a full rank spl() (see ?splcheck).", call. = FALSE)
+    }
     lev <- stats::setNames(list(x), xname)
     cls <- paste0(factor, ":", xname)
     if (is.null(total) && !vcov) {

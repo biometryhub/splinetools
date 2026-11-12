@@ -405,7 +405,10 @@ fmtb <- eval(as.call(c(as.list(fmtb.call), G.param = quote(gam.tb), R.param = qu
 ## Model 6: the fully invariant random regression NCSS
 
 For the NCSS, the knots are the 11 times, and $\mathbf{Z}_s$ comes from
-`ncss`.  The translation invariant NCSS (fitted first, on centred
+`ncss`.  As in model 5, the overall trend is a smooth curve of the same
+kind as the variety curves: a fixed intercept and slope plus the random
+NCSS term `mbf(ns)` (the full rank `spl(ds)` would give the same fit,
+since there are only 11 times).  The translation invariant NCSS (fitted first, on centred
 time) estimates the correlation between intercepts and slopes at the
 boundary, so the reduced rank form is used.  On the centred scale the
 intercepts are $k_c\tau_{1i}$ with $k_c = \pm\sqrt{v_1/v_2}$ (the sign of
@@ -418,8 +421,9 @@ functions, `rrspline` is given $q + 1 = 12$ parameters.
 
 ``` r
 Cs <- ncss(myds, 0, 1, xname = "ds")$Zs
-fmcs <- asreml(gf ~ 1,
-               random = ~ str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) + Gen:mbf(cs) +
+fmcs <- asreml(gf ~ 1 + ds,
+               random = ~ mbf(cs) +
+                 str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) + Gen:mbf(cs) +
                  at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
                  mbf(ds) + mbf(ru) + mbf(ra) +
                  mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
@@ -435,10 +439,10 @@ fmcs <- asreml(gf ~ 1,
 vcs <- summary(fmcs)$varcomp
 vcs[grep("^Gen", rownames(vcs)), c("component", "bound")]
 ##                          component bound
-## Gen+Gen:dsm!corh(2)!cor 0.99816324     B
-## Gen+Gen:dsm!corh(2)_1   3.12033258     P
-## Gen+Gen:dsm!corh(2)_2   6.00950847     P
-## Gen:mbf(cs)             0.09717961     P
+## Gen+Gen:dsm!corh(2)!cor 0.99876543     B
+## Gen+Gen:dsm!corh(2)_1   3.12091144     P
+## Gen+Gen:dsm!corh(2)_2   5.99668638     P
+## Gen:mbf(cs)             0.09731701     P
 
 rc <- vcs["Gen+Gen:dsm!corh(2)!cor", "component"]
 v1 <- vcs["Gen+Gen:dsm!corh(2)_1", "component"]
@@ -446,7 +450,7 @@ v2 <- vcs["Gen+Gen:dsm!corh(2)_2", "component"]
 k <- sign(rc) * sqrt(v1 / v2) - mean(grainfill$ds)   # k for uncentred time
 init.cs <- c(k, rep(0.001, 9), v2, vcs["Gen:mbf(cs)", "component"])
 round(init.cs[c(1, 11, 12)], 4)
-## [1] 0.2707 6.0095 0.0972
+## [1] 0.2715 5.9967 0.0973
 
 ## the basis [1, t, Zs(t)] for the NCSS
 Cspl <- cbind.data.frame(ds = Cs$ds, 1, Cs$ds, as.matrix(Cs[, -1]))
@@ -455,8 +459,8 @@ names(Cspl) <- c("ds", paste("ds", 1:11, sep = "."))
 
 
 ``` r
-fmncss <- asreml(gf ~ 1,
-                 random = ~ Gen:own(mbf(cs), "rrspline", init.cs,
+fmncss <- asreml(gf ~ 1 + ds,
+                 random = ~ mbf(ns) + Gen:own(mbf(cs), "rrspline", init.cs,
                                     type = c(rep("C", 10), rep("V", 2)),
                                     con = c(rep("U", 10), rep("P", 2))) +
                    Gen:dfac + at(dfac):Rep + at(dfac):Range +
@@ -467,6 +471,7 @@ fmncss <- asreml(gf ~ 1,
                                   rep("V", dim(Bs.vh)[2]),
                                   rep("P", dim(Bs.vh)[2])):Plot,
                  mbf = list(cs = list(key = c("ds", "ds"), cov = "Cspl"),
+                            ns = list(key = c("ds", "ds"), cov = "Cs"),
                             ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
                             ru = list(key = c("run", "run"), cov = "Bs.ru"),
                             ra = list(key = c("range", "range"), cov = "Bs.ra")),
@@ -477,9 +482,9 @@ fmncss <- update(fmncss, maxit = 10)
 # Comparing the fits
 
 The REML log-likelihoods and information criteria, from `icREML` in
-the `lmmtools` package, are given below.  Model 6 has an intercept only
-as fixed effect (the linear trend being in the random B-spline surface),
-so its REML log-likelihood is not strictly comparable with the others.
+the `lmmtools` package, are given below.  All six models have a fixed
+intercept and linear trend in time, so their REML log-likelihoods are
+comparable.
 
 
 ``` r
@@ -493,7 +498,7 @@ ic
 ## 3    fmt  -1498.787   -1497.604 2 17 26 3033.209 3138.124
 ## 4   fmtm  -1498.888   -1497.705 2 17 26 3033.410 3138.325
 ## 5   fmtb  -1397.584   -1396.344 2 30 25 2856.688 3033.388
-## 6 fmncss  -1499.996   -1501.474 1 26 24 3056.949 3206.039
+## 6 fmncss  -1488.257   -1489.899 2 25 26 3033.797 3182.888
 ```
 
 Models 1 and 2 differ only in the origin of time, yet their REML
@@ -906,19 +911,19 @@ dimnames(D) <- list(mods, mods)
 round(sqrt(D / outer(S, S, function(a, b) (a + b) / 2)), 3)  # relative difference
 ##           fm   fmm   fmt  fmtm  fmtb fmncss
 ## fm     0.000 0.126 0.074 0.073 0.235  0.259
-## fmm    0.126 0.000 0.147 0.147 0.279  0.276
-## fmt    0.074 0.147 0.000 0.001 0.236  0.221
+## fmm    0.126 0.000 0.147 0.147 0.279  0.275
+## fmt    0.074 0.147 0.000 0.001 0.236  0.220
 ## fmtm   0.073 0.147 0.001 0.000 0.236  0.221
 ## fmtb   0.235 0.279 0.236 0.236 0.000  0.298
-## fmncss 0.259 0.276 0.221 0.221 0.298  0.000
+## fmncss 0.259 0.275 0.220 0.221 0.298  0.000
 round(1 - D / outer(S, S, "+"), 3)                           # concordance
 ##           fm   fmm   fmt  fmtm  fmtb fmncss
-## fm     1.000 0.992 0.997 0.997 0.972  0.966
+## fm     1.000 0.992 0.997 0.997 0.972  0.967
 ## fmm    0.992 1.000 0.989 0.989 0.961  0.962
 ## fmt    0.997 0.989 1.000 1.000 0.972  0.976
 ## fmtm   0.997 0.989 1.000 1.000 0.972  0.976
 ## fmtb   0.972 0.961 0.972 0.972 1.000  0.956
-## fmncss 0.966 0.962 0.976 0.976 0.956  1.000
+## fmncss 0.967 0.962 0.976 0.976 0.956  1.000
 ```
 
 Models 3 and 4 give the same curves, as translation invariance
@@ -1115,9 +1120,19 @@ difference is 14 degree days.
 ## The maximum rate under the other models
 
 The same calculation for models 1 and 3, whose curves are on the same
-time scale (model 4 gives the same curves as model 3), shows how much
-more the models differ in this feature than in the area under the
-curve.
+time scale (model 4 gives the same curves as model 3), and for model 6
+shows how much more the models differ in this feature than in the area
+under the curve.
+
+For model 6 the variety curves and the `mbf(ns)` part of the trend are
+natural cubic splines with knots at the 11 times, and the trend also
+has the fixed intercept and slope and the `mbf(ds)` B-spline.
+`splinebasis` combines a `QG` object (the natural cubic spline, whose
+coefficients are its values at the knots) with the B-spline.  The
+combined basis has more columns than there are times, so the total
+curves cannot be recovered from predictions at the 11 times; instead
+they are formed from the fitted coefficients on a fine grid, where they
+lie exactly in the span of the basis.
 
 
 ``` r
@@ -1126,13 +1141,31 @@ mr.other <- lapply(list(fm = fm, fmt = fmt), function(m) {
                  total = c("mbf(zs)", "mbf(ds)"), pworkspace = "10Gb")
   curvefeatures(th, tb, feature = "maxrate")[gens, ]
 })
+
+## model 6: natural cubic spline variety curves plus the trend: intercept,
+## slope, the NCSS mbf(ns) (values at the knots Cs u) and the mbf(ds) B-spline
+tb6 <- splinebasis(QG(myds), Bspline(myds, 0, 1, 5, 3, xname = "ds"))
+cf6 <- fmncss$coefficients
+u.ns6 <- cf6$random[grep("^mbf\\(ns\\)_ds\\.[0-9]+$", rownames(cf6$random)), 1]
+u.ds6 <- cf6$random[grep("^mbf\\(ds\\)_ds\\.[0-9]+$", rownames(cf6$random)), 1]
+xf <- seq(0, 1, length.out = 401)
+trend6 <- cf6$fixed["(Intercept)", 1] + cf6$fixed["ds", 1] * xf +
+  as.vector(curvevalues(as.vector(as.matrix(Cs[, -1]) %*% u.ns6), QG(myds), xf)) +
+  as.vector(as.matrix(Bspline(xf, 0, 1, 5, 3, xname = "ds")$Bs[, -1]) %*% u.ds6)
+tot6 <- sweep(curvevalues(ghat, QG(myds), xf), 2, trend6, "+")
+A6 <- tb6$fun(xf)
+theta6 <- tot6 %*% t(solve(crossprod(A6), t(A6)))
+max(abs(theta6 %*% t(A6) - tot6))    # the total curves are in the span
+## [1] 5.937917e-10
+mr.other$fmncss <- curvefeatures(theta6, tb6, feature = "maxrate")[gens, ]
+
 mr.cor <- rbind(
   time = sapply(mr.other, function(f) cor(1207 * f$x, mr[gens, "dc"])),
   rate = sapply(mr.other, function(f) cor(f$value / 1207, mr[gens, "rate"])))
 round(mr.cor, 3)
-##         fm   fmt
-## time 0.913 0.903
-## rate 0.952 0.960
+##         fm   fmt fmncss
+## time 0.913 0.903  0.281
+## rate 0.952 0.960  0.964
 ```
 
 The correlations with model 5 of the time of the maximum rate are only
@@ -1140,7 +1173,39 @@ The correlations with model 5 of the time of the maximum rate are only
 0.90 (model 3), and of the
 maximum rate 0.95 and
 0.96, compared with at least
-0.991 for the areas.  Features that depend
+0.991 for the areas.
+
+For model 6, the other fully invariant model, the correlations with
+model 5 are 0.96 for the
+maximum rate but only 0.28 for
+its time.  The overall trends of the two models agree (below), so the
+difference lies in the variety curves: they differ by
+30%
+between models 5 and 6, more than between any other pair of models,
+even though their areas are almost perfectly correlated.  The P-spline
+(6 knots) and the NCSS (knots at the 11 times) represent the shape of
+the curves differently, and the time of the maximum rate is sensitive
+to the shape.
+
+
+``` r
+mean.rate5 <- colMeans(curvevalues(tot$coef, tb, xf, 1)) / 1207
+mean.rate6 <- colMeans(curvevalues(theta6, tb6, xf, 1)) / 1207
+peak5 <- 1207 * xf[which.max(mean.rate5)]
+peak6 <- 1207 * xf[which.max(mean.rate6)]
+c(model5 = peak5, model6 = peak6)
+##   model5   model6 
+## 567.2900 564.2725
+summary(1207 * mr.other$fmncss$x)    # model 6 times of maximum rate
+##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+##   546.6   560.8   563.4   562.7   565.4   571.1
+```
+
+The mean rate of grain fill peaks at about 567 degree days
+under model 5 and 564 under model 6.  Features of the total
+curves depend on how the trend is modelled as well as on the variety
+curves, so models compared in this way should have comparable trend
+terms, as these do.  Features that depend
 on the shape of the curves, rather than on their overall level, are
 where the choice of model matters.
 

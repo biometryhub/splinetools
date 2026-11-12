@@ -22,14 +22,25 @@ A list consisting of
 \item the knots used,
 \item standard errors of the predicted first derivatives if \code{ghatvcov} is not null
 \item the full variance matrix of the predicted first derivatives if \code{ghatvcov} is not null
-\item matrices \code{dA} and \code{dV} used to construct the predictions
+\item matrices \code{dA} and \code{dV} used to construct the predictions:
+the derivative is \code{dA \%*\% ghat + dV \%*\% gamma}, where
+\code{gamma} holds the second derivatives at all the knots (zero at the
+end knots)
 }
 }
 \description{
 Construct a mixed model NCSS derivative object
 }
 \details{
-This function constructs a NCSS derivative object
+This function constructs a NCSS derivative object: the first derivative
+at \code{tt} of the natural cubic spline with the given knots and
+values \code{ghat} at the knots, and if \code{ghatvcov} is given its
+variance matrix.  \code{\link{curvevalues}} with a
+\code{\link{splinebasis}} of \code{QG(knots)} gives the same values,
+and derivatives of any order.
+}
+\seealso{
+\code{\link{curvevalues}}, \code{\link{curvefeatures}}
 }
 \author{
 Ari Verbyla (arunas.verbyla at adelaide.edu.au)

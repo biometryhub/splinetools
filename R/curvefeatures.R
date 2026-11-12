@@ -12,12 +12,23 @@
 ##' Spline basis for curve features
 ##'
 ##' Forms a basis object for \code{\link{curvevalues}},
-##' \code{\link{curveextrema}} and \code{\link{curvefeatures}} from one or
-##' more spline objects.  A \code{\link{Pspline}} object (Eilers--Marx
-##' method) gives, by default, the random regression basis
-##' \eqn{[1, x, Z(x)]} of \code{\link{rrbasis}}; with \code{type =
-##' "bspline"}, or for a \code{\link{Bspline}} object, the B-spline basis
-##' itself is used.
+##' \code{\link{curveextrema}}, \code{\link{curvefeatures}} and
+##' \code{\link{curvearea}} from one or more spline objects.  A
+##' \code{\link{Pspline}} object (Eilers--Marx method) gives, by default,
+##' the random regression basis \eqn{[1, x, Z(x)]} of \code{\link{rrbasis}};
+##' with \code{type = "bspline"}, or for a \code{\link{Bspline}} object, the
+##' B-spline basis itself is used.
+##'
+##' An \code{\link{ncss}} or \code{\link{QG}} object gives the natural
+##' cubic spline with those knots, parametrised by its values at the knots:
+##' the coefficients of a curve are its values at the knots, which
+##' determine the spline everywhere (Green and Silverman, 1994, section
+##' 2.1).  For a fitted NCSS (from \code{ncss} and \code{mbf}, or a
+##' full-rank \code{spl()} term in \code{asreml}, whose knots are the
+##' distinct values of the variable) the coefficients are therefore the
+##' predicted values at the knots, for example from \code{\link{predcoef}}
+##' with \code{basis} the identity.  See \code{\link{splcheck}} for the
+##' limitations of \code{spl()}.
 ##'
 ##' When several objects are given the basis is the union of their bases,
 ##' for example the variety curves of a random regression model plus a
@@ -29,11 +40,13 @@
 ##' objects.
 ##'
 ##' @title Spline basis for curve features
-##' @param ... one or more \code{\link{Pspline}} or \code{\link{Bspline}}
-##' objects
+##' @param ... one or more \code{\link{Pspline}}, \code{\link{Bspline}},
+##' \code{\link{ncss}} or \code{\link{QG}} objects
 ##' @param type \code{"auto"} (the random regression form for a
-##' \code{Pspline} object, the B-spline basis for a \code{Bspline} object),
-##' \code{"rr"} or \code{"bspline"}; recycled over the objects
+##' \code{Pspline} object, the B-spline basis for a \code{Bspline} object,
+##' the natural cubic spline for an \code{ncss} or \code{QG} object),
+##' \code{"rr"}, \code{"bspline"} or \code{"ncss"}; recycled over the
+##' objects
 ##' @return An object of class \code{splinebasis}: a list with the basis
 ##' function \code{fun}, the breakpoints \code{breaks}, the polynomial
 ##' \code{degree}, the \code{range} over which the basis is defined, the
@@ -88,8 +101,39 @@ print.splinebasis <- function(x, ...) {
     invisible(x)
 }
 
+## Internal: natural cubic spline basis in the value parametrisation.
+## Column j of W(x) is the natural cubic spline with knots t that is 1 at
+## t_j and 0 at the other knots, so g(x) = W(x) g, g the values at the
+## knots.  Between knots (Green and Silverman, 1994, section 2.1)
+##   g(x) = {(x - t_i) g_{i+1} + (t_{i+1} - x) g_i}/h_i
+##          - (x - t_i)(t_{i+1} - x)/6 * {(1 + (x - t_i)/h_i) gamma_{i+1}
+##                                        + (1 + (t_{i+1} - x)/h_i) gamma_i}
+## with gamma = G^{-1} Q'g at the interior knots and 0 at the end knots.
+.ncssW <- function(x, knots) {
+    qg <- splinetools::QG(knots)
+    t <- qg$knots; h <- qg$hi; nk <- length(t)
+    Gam <- rbind(0, solve(qg$G, t(qg$Q)), 0)            # nk x nk: gamma = Gam g
+    i <- findInterval(x, t, rightmost.closed = TRUE, all.inside = TRUE)
+    W <- matrix(0, length(x), nk)
+    a <- x - t[i]; b <- t[i + 1] - x; hh <- h[i]
+    idx <- cbind(seq_along(x), i); idx1 <- cbind(seq_along(x), i + 1)
+    W[idx] <- b / hh
+    W[idx1] <- W[idx1] + a / hh
+    ci <- -a * b * (1 + b / hh) / 6                     # multiplies gamma_i
+    ci1 <- -a * b * (1 + a / hh) / 6                    # multiplies gamma_{i+1}
+    W + ci * Gam[i, , drop = FALSE] + ci1 * Gam[i + 1, , drop = FALSE]
+}
+
 ## Internal: one component of a basis
 .sbcomponent <- function(obj, type) {
+    is.ncss <- !is.null(obj$QGobj) || (!is.null(obj$Q) && !is.null(obj$G) && !is.null(obj$knots))
+    if (is.ncss || type == "ncss") {
+        if (!is.ncss) stop("type 'ncss' needs an ncss or QG object.\n")
+        kn <- if (!is.null(obj$QGobj)) obj$QGobj$knots else obj$knots
+        kn <- sort(unique(kn))
+        return(list(fun = function(x) .ncssW(x, kn), breaks = kn, degree = 3,
+                    range = range(kn)))
+    }
     is.ps <- !is.null(obj$Delta)
     if (type == "auto") type <- if (is.ps) "rr" else "bspline"
     deg <- obj$degree
@@ -577,4 +621,50 @@ curvefeatures <- function(coef, basis, vcov = NULL,
         attr(res, "modes") <- md
     }
     res
+}
+
+## Area under curves for any spline basis
+##
+##' Area under spline curves
+##'
+##' Calculates the area under each curve \eqn{g(x) = a(x)^T\theta} between
+##' \code{lower} and \code{upper}, exactly, by integrating the polynomial
+##' pieces of the basis.  This works for any \code{\link{splinebasis}},
+##' including natural cubic splines and combined bases (for example total
+##' curves).  For random regression P-splines it agrees with
+##' \code{\link{rrarea}}.
+##'
+##' @title Area under spline curves
+##' @inheritParams curvefeatures
+##' @return A vector of areas, or if \code{vcov} is given a data frame with
+##' columns \code{Area} and \code{se}.
+##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
+##' @seealso \code{\link{rrarea}}, \code{\link{area.ncss}}
+##' @export
+##'
+curvearea <- function(coef, basis, lower = NULL, upper = NULL, vcov = NULL) {
+    sb <- .asbasis(basis)
+    coef <- .checkcoef(coef, sb)
+    lims <- .limits(sb, lower, upper)
+    pp <- sb$pp
+    w <- numeric(sb$ncol)
+    for (j in seq_along(pp$m)) {
+        a <- max(lims[1], pp$m[j] - pp$h[j]); b <- min(lims[2], pp$m[j] + pp$h[j])
+        if (b <= a) next
+        ua <- (a - pp$m[j]) / pp$h[j]; ub <- (b - pp$m[j]) / pp$h[j]
+        k <- 0:(nrow(pp$C[[j]]) - 1)
+        w <- w + pp$h[j] * colSums(pp$C[[j]] * ((ub^(k + 1) - ua^(k + 1)) / (k + 1)))
+    }
+    Area <- as.vector(coef %*% w)
+    names(Area) <- rownames(coef)
+    if (is.null(vcov)) return(Area)
+    vcov <- as.matrix(vcov)
+    q <- sb$ncol
+    if (nrow(vcov) != q * nrow(coef))
+        stop("vcov must have ", q * nrow(coef), " rows (rows of coef times basis functions).\n")
+    se <- vapply(seq_len(nrow(coef)), function(i) {
+        idx <- (i - 1) * q + seq_len(q)
+        sqrt(as.numeric(t(w) %*% vcov[idx, idx] %*% w))
+    }, numeric(1))
+    data.frame(Area = Area, se = se, row.names = rownames(coef))
 }

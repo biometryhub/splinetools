@@ -7,12 +7,14 @@
 splinebasis(..., type = "auto")
 }
 \arguments{
-\item{...}{one or more \code{\link{Pspline}} or \code{\link{Bspline}}
-objects}
+\item{...}{one or more \code{\link{Pspline}}, \code{\link{Bspline}},
+\code{\link{ncss}} or \code{\link{QG}} objects}
 
 \item{type}{\code{"auto"} (the random regression form for a
-\code{Pspline} object, the B-spline basis for a \code{Bspline} object),
-\code{"rr"} or \code{"bspline"}; recycled over the objects}
+\code{Pspline} object, the B-spline basis for a \code{Bspline} object,
+the natural cubic spline for an \code{ncss} or \code{QG} object),
+\code{"rr"}, \code{"bspline"} or \code{"ncss"}; recycled over the
+objects}
 }
 \value{
 An object of class \code{splinebasis}: a list with the basis
@@ -26,12 +28,23 @@ Spline basis for curve features
 }
 \details{
 Forms a basis object for \code{\link{curvevalues}},
-\code{\link{curveextrema}} and \code{\link{curvefeatures}} from one or
-more spline objects.  A \code{\link{Pspline}} object (Eilers--Marx
-method) gives, by default, the random regression basis
-\eqn{[1, x, Z(x)]} of \code{\link{rrbasis}}; with \code{type =
-"bspline"}, or for a \code{\link{Bspline}} object, the B-spline basis
-itself is used.
+\code{\link{curveextrema}}, \code{\link{curvefeatures}} and
+\code{\link{curvearea}} from one or more spline objects.  A
+\code{\link{Pspline}} object (Eilers--Marx method) gives, by default,
+the random regression basis \eqn{[1, x, Z(x)]} of \code{\link{rrbasis}};
+with \code{type = "bspline"}, or for a \code{\link{Bspline}} object, the
+B-spline basis itself is used.
+
+An \code{\link{ncss}} or \code{\link{QG}} object gives the natural
+cubic spline with those knots, parametrised by its values at the knots:
+the coefficients of a curve are its values at the knots, which
+determine the spline everywhere (Green and Silverman, 1994, section
+2.1).  For a fitted NCSS (from \code{ncss} and \code{mbf}, or a
+full-rank \code{spl()} term in \code{asreml}, whose knots are the
+distinct values of the variable) the coefficients are therefore the
+predicted values at the knots, for example from \code{\link{predcoef}}
+with \code{basis} the identity.  See \code{\link{splcheck}} for the
+limitations of \code{spl()}.
 
 When several objects are given the basis is the union of their bases,
 for example the variety curves of a random regression model plus a

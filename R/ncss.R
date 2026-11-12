@@ -38,9 +38,7 @@ ncss <- function(x, xl=min(x), xr=max(x), knots=sort(unique(x)), nknots = length
     xs <- sort(unique(x))
     xx <- knots
     if(nknots != length(knots)) {
-        ndx <- nknots-1
-        dx <- (xr - xl) / ndx
-        knots <- seq(xl, xr, by = dx)
+        knots <- seq(xl, xr, length.out = nknots)
         xx <- sort(unique(knots))
     }
     QG.obj <- splinetools::QG(xx)
@@ -52,9 +50,16 @@ ncss <- function(x, xl=min(x), xr=max(x), knots=sort(unique(x)), nknots = length
     svdG <- svd(G)
     Gh <- svdG$u %*% (sqrt(svdG$d) * t(svdG$v))
     Zs <- Delta %*% Gh
+    Zsa <- Delta
     A <- V <- numeric(0)
     nk <- length(xx)
-    if (nknots != length(xs)) {
+    if (!isTRUE(all.equal(xs, xx))) {
+        ## Reduced rank: the values at the data points follow from the values g
+        ## and second derivatives gamma at the knots (Green and Silverman,
+        ## 1994, section 2.1), g(x) = A g + V gamma, with gamma = G^{-1} Q'g.
+        ## In the mixed model Q'g = v = G^{1/2} u, so gamma = G^{-1/2} u.
+        if (min(xs) < min(xx) || max(xs) > max(xx))
+            stop("the knots must cover the range of x.\n")
         A <- V <- matrix(0, length(xs), nk)
         for (ii in 1:length(xs)) {
             jj <- (1:length(xx))[xx - xs[ii] > 0][1] - 1
@@ -62,18 +67,22 @@ ncss <- function(x, xl=min(x), xr=max(x), knots=sort(unique(x)), nknots = length
                 jj <- length(xx) - 1
             A[ii, jj] <- (xx[jj + 1] - xs[ii])/hi[jj]
             A[ii, jj + 1] <- (xs[ii] - xx[jj])/hi[jj]
+            ## gamma_j has factor 1 + (t_{j+1} - x)/h_j, gamma_{j+1} has
+            ## 1 + (x - t_j)/h_j
             V[ii, jj] <- -(xx[jj + 1] - xs[ii]) * (xs[ii] - xx[jj]) *
-                (1 + (xs[ii] - xx[jj])/hi[jj])/6
+                (1 + (xx[jj + 1] - xs[ii])/hi[jj])/6
             V[ii, jj + 1] <- -(xx[jj + 1] - xs[ii]) * (xs[ii] -
-                xx[jj]) * (1 + (xx[jj + 1] - xs[ii])/hi[jj])/6
+                xx[jj]) * (1 + (xs[ii] - xx[jj])/hi[jj])/6
         }
         V <- V[, -c(1, nk)]
-        Zs <- A %*% Zs + V
+        Ghi <- svdG$u %*% (t(svdG$v) / sqrt(svdG$d))     # G^{-1/2}
+        Zs <- A %*% Zs + V %*% Ghi
+        Zsa <- A %*% Delta + V %*% solve(G)
     }
     maxZs <- max(Zs)
     Zs <- as.data.frame(Zs/maxZs)  #### scale for numerics
     Zs <- cbind.data.frame(xs, Zs)
-    Zsa <- as.data.frame(Delta)  #### scale for numerics
+    Zsa <- as.data.frame(Zsa)
     Zsa <- cbind.data.frame(xs, Zsa)
     names(Zs) <- c(xname, paste(xname, 1:(dim(Zs)[2]-1), sep="."))
     names(Zsa) <- c(xname, paste(xname, 1:(dim(Zsa)[2]-1), sep="."))

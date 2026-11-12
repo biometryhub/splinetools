@@ -3,7 +3,12 @@
 ##
 ##' Construct a mixed model NCSS derivative object
 ##'
-##' This function constructs a NCSS derivative object
+##' This function constructs a NCSS derivative object: the first derivative
+##' at \code{tt} of the natural cubic spline with the given knots and
+##' values \code{ghat} at the knots, and if \code{ghatvcov} is given its
+##' variance matrix.  \code{\link{curvevalues}} with a
+##' \code{\link{splinebasis}} of \code{QG(knots)} gives the same values,
+##' and derivatives of any order.
 ##'
 ##' @title NCSS derivative object
 ##' @param tt the value(s) to evaluate the derivarive of a NCSS
@@ -16,9 +21,13 @@
 ##' \item the knots used,
 ##' \item standard errors of the predicted first derivatives if \code{ghatvcov} is not null
 ##' \item the full variance matrix of the predicted first derivatives if \code{ghatvcov} is not null
-##' \item matrices \code{dA} and \code{dV} used to construct the predictions
+##' \item matrices \code{dA} and \code{dV} used to construct the predictions:
+##' the derivative is \code{dA \%*\% ghat + dV \%*\% gamma}, where
+##' \code{gamma} holds the second derivatives at all the knots (zero at the
+##' end knots)
 ##' }
 ##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
+##' @seealso \code{\link{curvevalues}}, \code{\link{curvefeatures}}
 ##' @export
 dncss <- function(tt, knots, ghat, ghatvcov=NULL) {
     knots <- sort(unique(knots))
@@ -27,39 +36,28 @@ dncss <- function(tt, knots, ghat, ghatvcov=NULL) {
     G <- QGObject$G
     Ginv <- solve(G)
     QT <- t(Q)
-    ghat2 <- c(0, Ginv %*% QT %*% ghat,0)
+    ghat2 <- c(0, Ginv %*% QT %*% ghat, 0)
     nk <- length(knots)
     hi <- diff(knots)
     dA <- dV <- matrix(0, length(tt), nk)
-    ## Derivatives with respect to tt of the V matrix entries
-    fViijj <- function(tt, kjj, kjj1, hjj) {
-        -(kjj1-tt)*(tt-kjj)*(1+(tt-kjj)/hjj)/6
+    ## Between knots t_j and t_{j+1}, with a = t - t_j, b = t_{j+1} - t
+    ## (Green and Silverman, 1994, section 2.1), the curvature terms are
+    ##   gamma_j:     -a b (1 + b/h)/6,   derivative -{(b - a)(1 + b/h) - a b/h}/6
+    ##   gamma_{j+1}: -a b (1 + a/h)/6,   derivative -{(b - a)(1 + a/h) + a b/h}/6
+    jj <- findInterval(tt, knots, rightmost.closed = TRUE, all.inside = TRUE)
+    for (ii in seq_along(tt)) {
+        j <- jj[ii]; h <- hi[j]
+        a <- tt[ii] - knots[j]; b <- knots[j + 1] - tt[ii]
+        dA[ii, j] <- -1/h
+        dA[ii, j + 1] <- 1/h
+        dV[ii, j] <- -((b - a) * (1 + b/h) - a * b/h)/6
+        dV[ii, j + 1] <- -((b - a) * (1 + a/h) + a * b/h)/6
     }
-    dViijj <- Deriv::Deriv(fViijj, "tt")
-    fViijj1 <- function(tt, kjj, kjj1, hjj) {
-        -(kjj1-tt)*(tt-kjj)*(1+(kjj1-tt)/hjj)/6
-    }
-    dViijj1 <- Deriv::Deriv(fViijj1, "tt")
-    for (ii in 1:length(tt)) {
-        ##            print(ii)
-##            print(xx - xs[ii] > 0)
-        jj <- (1:length(knots))[knots - tt[ii] > 0][1]-1
-        if(!any(knots - tt[ii] > 0)) jj <- length(knots)-1
-##            print(jj)
-##            print(xx[jj])
-##            print(xs[ii])
-        dA[ii, jj] <- -1/hi[jj]
-        dA[ii, jj+1] <- 1/hi[jj]
-        dV[ii, jj] <- dViijj(tt[ii], knots[jj], knots[jj+1], hi[jj])
-        dV[ii, jj+1] <- dViijj1(tt[ii], knots[jj], knots[jj+1], hi[jj])
-    }
-##    dV <- dV[,-c(1, nk)]
-
     dghat <- dA %*% ghat + dV %*% ghat2
     dghatse <- c()
     dghatvcov <- c()
     if(!is.null(ghatvcov)) {
-        Trans <- dA + dV %*% Ginv %*% QT
+        Trans <- dA + dV[, -c(1, nk), drop = FALSE] %*% Ginv %*% QT
         dghatvcov <- Trans %*% ghatvcov %*% t(Trans)
         dghatse <- sqrt(diag(dghatvcov))
     }

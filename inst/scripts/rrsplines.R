@@ -149,8 +149,9 @@ gam.tb$Constraint[gam.tb$Constraint == "B"] <- "P"
 fmtb <- eval(as.call(c(as.list(fmtb.call), G.param = quote(gam.tb), R.param = quote(gam.tb))))
 
 Cs <- ncss(myds, 0, 1, xname = "ds")$Zs
-fmcs <- asreml(gf ~ 1,
-               random = ~ str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) + Gen:mbf(cs) +
+fmcs <- asreml(gf ~ 1 + ds,
+               random = ~ mbf(cs) +
+                 str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) + Gen:mbf(cs) +
                  at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
                  mbf(ds) + mbf(ru) + mbf(ra) +
                  mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
@@ -177,8 +178,8 @@ round(init.cs[c(1, 11, 12)], 4)
 Cspl <- cbind.data.frame(ds = Cs$ds, 1, Cs$ds, as.matrix(Cs[, -1]))
 names(Cspl) <- c("ds", paste("ds", 1:11, sep = "."))
 
-fmncss <- asreml(gf ~ 1,
-                 random = ~ Gen:own(mbf(cs), "rrspline", init.cs,
+fmncss <- asreml(gf ~ 1 + ds,
+                 random = ~ mbf(ns) + Gen:own(mbf(cs), "rrspline", init.cs,
                                     type = c(rep("C", 10), rep("V", 2)),
                                     con = c(rep("U", 10), rep("P", 2))) +
                    Gen:dfac + at(dfac):Rep + at(dfac):Range +
@@ -189,6 +190,7 @@ fmncss <- asreml(gf ~ 1,
                                   rep("V", dim(Bs.vh)[2]),
                                   rep("P", dim(Bs.vh)[2])):Plot,
                  mbf = list(cs = list(key = c("ds", "ds"), cov = "Cspl"),
+                            ns = list(key = c("ds", "ds"), cov = "Cs"),
                             ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
                             ru = list(key = c("run", "run"), cov = "Bs.ru"),
                             ra = list(key = c("range", "range"), cov = "Bs.ra")),
@@ -394,7 +396,31 @@ mr.other <- lapply(list(fm = fm, fmt = fmt), function(m) {
                  total = c("mbf(zs)", "mbf(ds)"), pworkspace = "10Gb")
   curvefeatures(th, tb, feature = "maxrate")[gens, ]
 })
+
+## model 6: natural cubic spline variety curves plus the trend: intercept,
+## slope, the NCSS mbf(ns) (values at the knots Cs u) and the mbf(ds) B-spline
+tb6 <- splinebasis(QG(myds), Bspline(myds, 0, 1, 5, 3, xname = "ds"))
+cf6 <- fmncss$coefficients
+u.ns6 <- cf6$random[grep("^mbf\\(ns\\)_ds\\.[0-9]+$", rownames(cf6$random)), 1]
+u.ds6 <- cf6$random[grep("^mbf\\(ds\\)_ds\\.[0-9]+$", rownames(cf6$random)), 1]
+xf <- seq(0, 1, length.out = 401)
+trend6 <- cf6$fixed["(Intercept)", 1] + cf6$fixed["ds", 1] * xf +
+  as.vector(curvevalues(as.vector(as.matrix(Cs[, -1]) %*% u.ns6), QG(myds), xf)) +
+  as.vector(as.matrix(Bspline(xf, 0, 1, 5, 3, xname = "ds")$Bs[, -1]) %*% u.ds6)
+tot6 <- sweep(curvevalues(ghat, QG(myds), xf), 2, trend6, "+")
+A6 <- tb6$fun(xf)
+theta6 <- tot6 %*% t(solve(crossprod(A6), t(A6)))
+max(abs(theta6 %*% t(A6) - tot6))    # the total curves are in the span
+mr.other$fmncss <- curvefeatures(theta6, tb6, feature = "maxrate")[gens, ]
+
 mr.cor <- rbind(
   time = sapply(mr.other, function(f) cor(1207 * f$x, mr[gens, "dc"])),
   rate = sapply(mr.other, function(f) cor(f$value / 1207, mr[gens, "rate"])))
 round(mr.cor, 3)
+
+mean.rate5 <- colMeans(curvevalues(tot$coef, tb, xf, 1)) / 1207
+mean.rate6 <- colMeans(curvevalues(theta6, tb6, xf, 1)) / 1207
+peak5 <- 1207 * xf[which.max(mean.rate5)]
+peak6 <- 1207 * xf[which.max(mean.rate6)]
+c(model5 = peak5, model6 = peak6)
+summary(1207 * mr.other$fmncss$x)    # model 6 times of maximum rate
