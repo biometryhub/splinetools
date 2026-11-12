@@ -126,15 +126,19 @@ splcheck(fm5)
 
 asreml.options(knots = 100)
 fm5 <- asreml(accel ~ 1 + times, random = ~ spl(times), data = mcycle)
-asreml.options(knots = 50)
 mcycle$fit5 <- fitted(fm5)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit1), data = mcycle, color = "blue") +
   geom_line(mapping = aes(x = times, y = fit3), data = mcycle, color = "darkgreen") +
   geom_line(mapping = aes(x = times, y = fit5), data = mcycle, color = "red")
 
-fm5.pred <- predict(fm5, classify = "times",
-                    levels = list(times = xx), maxit = 1)
+p.knots <- predict(fm5, classify = "times", levels = list(times = xx),
+                   vcov = TRUE, maxit = 1)
+ghat <- p.knots$pvals$predicted.value       # the curve at the knots
+V.knots <- as.matrix(p.knots$vcov)
+fine <- seq(min(xx), max(xx), length.out = 501)
+fm5.pred <- list(pvals = curvepredict(ghat, QG(xx), fine, vcov = V.knots,
+                                      xname = "times"))
 band.plot(fm5.pred)
 
 Zn.df <- ncss(mcycle$times, xname = "times")$Zs
@@ -143,28 +147,22 @@ fm6 <- asreml(accel ~ 1 + times, random = ~ mbf(Zn), data = mcycle,
 c(spl = fm5$loglik, ncss = fm6$loglik)
 max(abs(fitted(fm5) - fitted(fm6)))
 
-p.knots <- predict(fm5, classify = "times", levels = list(times = xx),
-                   vcov = TRUE, maxit = 1)
-ghat <- p.knots$pvals$predicted.value
 sb.ncss <- splinebasis(QG(xx))
-fine <- seq(min(xx), max(xx), length.out = 501)
 p.fine <- predict(fm5, classify = "times", levels = list(times = fine),
                   maxit = 1)$pvals$predicted.value
 max(abs(p.fine - approx(xx, ghat, fine)$y))                # linear
 max(abs(p.fine - as.vector(curvevalues(ghat, sb.ncss, fine))))  # not the NCSS
 
-V.knots <- as.matrix(p.knots$vcov)
-rbind(min = curvefeatures(ghat, sb.ncss, V.knots, feature = "min"),
-      max = curvefeatures(ghat, sb.ncss, V.knots, feature = "max"))
-ex <- curveextrema(ghat, sb.ncss)
-nrow(ex)                                  # turning points of the full rank NCSS
-head(ex[ex$type == "min", ][order(ex$value[ex$type == "min"]), ], 4)
+cf.min <- curvefeatures(ghat, sb.ncss, V.knots, feature = "min")
+cf.max <- curvefeatures(ghat, sb.ncss, V.knots, feature = "max")
+rbind(min = cf.min, max = cf.max)
+curveextrema(ghat, sb.ncss)
 
 min.sim <- curvefeatures(ghat, sb.ncss, V.knots, feature = "min",
                          method = "simulate", nsim = 2000, seed = 1)
 min.sim[, c("value", "x", "x.lwr", "x.upr", "p.mode")]
-md <- attr(min.sim, "modes")
-md[md$prob > 0.01, ]
 
 mrate <- curvefeatures(ghat, sb.ncss, V.knots, feature = "minrate")
-mrate[, c("value", "x", "se.x", "x.lwr", "x.upr")]
+mrate[, c("value", "x", "se.x", "x.lwr", "x.upr", "x.open")]
+
+asreml.options(knots = 50)

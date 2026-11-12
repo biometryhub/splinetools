@@ -572,12 +572,13 @@ splcheck(fm5)
 ```
 
 Raising `knots` to at least the number of distinct times gives the full
-rank NCSS.
+rank NCSS.  The option must stay set while the fit is used, because
+`predict` refits the model with the current options; it is reset at
+the end of the NCSS sections.
 
 ```{r ncss-fit, fig.cap = "The blue line is for a random B-spline fit, the green line is the fit using a P-spline with the same number of knots and the red line is the NCSS fit."}
 asreml.options(knots = 100)
 fm5 <- asreml(accel ~ 1 + times, random = ~ spl(times), data = mcycle)
-asreml.options(knots = 50)
 mcycle$fit5 <- fitted(fm5)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit1), data = mcycle, color = "blue") +
@@ -587,17 +588,24 @@ base.plot +
 
 Figure \@ref(fig:ncss-fit) compares the three fits.  Figure
 \@ref(fig:ncss-bands) gives the NCSS fit plus prediction interval
-bands.
+bands on a fine grid of times.  The curve should not be predicted on
+the fine grid with `predict`: between the data values `predict`
+interpolates an `spl()` curve linearly, not along the cubic spline (see
+the next section).  Instead the curve is predicted at the data times,
+which are the knots, with its variance matrix, and `curvepredict`
+evaluates the natural cubic spline through those values, and its
+standard errors, on the fine grid.
 
 ```{r ncss-bands, warning = FALSE, fig.cap = "The solid line is the NCSS fit, while the dashed lines provide prediction interval bands on the fit."}
-fm5.pred <- predict(fm5, classify = "times",
-                    levels = list(times = xx), maxit = 1)
+p.knots <- predict(fm5, classify = "times", levels = list(times = xx),
+                   vcov = TRUE, maxit = 1)
+ghat <- p.knots$pvals$predicted.value       # the curve at the knots
+V.knots <- as.matrix(p.knots$vcov)
+fine <- seq(min(xx), max(xx), length.out = 501)
+fm5.pred <- list(pvals = curvepredict(ghat, QG(xx), fine, vcov = V.knots,
+                                      xname = "times"))
 band.plot(fm5.pred)
 ```
-
-The bands are predicted at the data times `xx`, and this matters:
-between the data values `predict` interpolates an `spl()` curve
-linearly, not along the cubic spline (see below).
 
 # NCSS using splinetools
 
@@ -620,15 +628,12 @@ A natural cubic spline is determined by its values at the knots, so a
 fitted NCSS can be evaluated anywhere, exactly, from its predictions at
 the knots.  `splinebasis` with a `QG` (or `ncss`) object forms the
 basis whose coefficients are the values at the knots, and
-`curvevalues` gives the curve and its derivatives.  Predicting on a
-finer grid with `predict` instead gives the linear interpolation:
+`curvevalues` (or `curvepredict`, as above) gives the curve and its
+derivatives.  Predicting on the fine grid with `predict` instead gives
+the linear interpolation between the data values:
 
 ```{r ncss-trap, warning = FALSE}
-p.knots <- predict(fm5, classify = "times", levels = list(times = xx),
-                   vcov = TRUE, maxit = 1)
-ghat <- p.knots$pvals$predicted.value
 sb.ncss <- splinebasis(QG(xx))
-fine <- seq(min(xx), max(xx), length.out = 501)
 p.fine <- predict(fm5, classify = "times", levels = list(times = fine),
                   maxit = 1)$pvals$predicted.value
 max(abs(p.fine - approx(xx, ghat, fine)$y))                # linear
@@ -642,48 +647,64 @@ prediction interval for the value and a Fieller interval for the time
 `curveextrema` lists every local maximum and minimum.
 
 ```{r ncss-features}
-V.knots <- as.matrix(p.knots$vcov)
-rbind(min = curvefeatures(ghat, sb.ncss, V.knots, feature = "min"),
-      max = curvefeatures(ghat, sb.ncss, V.knots, feature = "max"))
-ex <- curveextrema(ghat, sb.ncss)
-nrow(ex)                                  # turning points of the full rank NCSS
-head(ex[ex$type == "min", ][order(ex$value[ex$type == "min"]), ], 4)
+cf.min <- curvefeatures(ghat, sb.ncss, V.knots, feature = "min")
+cf.max <- curvefeatures(ghat, sb.ncss, V.knots, feature = "max")
+rbind(min = cf.min, max = cf.max)
+curveextrema(ghat, sb.ncss)
 ```
 
-The deepest deceleration is
-`r sprintf("%.0f", curvefeatures(ghat, sb.ncss, feature = "min")$value)` g
-at `r sprintf("%.1f", curvefeatures(ghat, sb.ncss, feature = "min")$x)` ms.
-The full rank fit is rough, with `r nrow(ex)` turning points, and the
-two deepest minima are close in value, so which of them is the global
-minimum is uncertain.  Neither the delta method nor the Fieller
-interval allows for this; simulation does, and `p.mode` and the
-attribute `"modes"` give the proportion of draws whose minimum is at
-each local minimum.
+The deepest deceleration is `r sprintf("%.0f", cf.min$value)` g
+(interval `r sprintf("%.0f", cf.min$value.lwr)` to
+`r sprintf("%.0f", cf.min$value.upr)`) at
+`r sprintf("%.1f", cf.min$x)` ms (interval
+`r sprintf("%.1f", cf.min$x.lwr)` to `r sprintf("%.1f", cf.min$x.upr)`).
+The largest acceleration after the impact, `r sprintf("%.0f", cf.max$value)` g
+at `r sprintf("%.1f", cf.max$x)` ms, is located much less precisely:
+its interval reaches the end of the data
+(`x.open` is `r cf.max$x.open`), because after the peak the curve is
+nearly flat and its slope is not significantly different from zero.
+The `r nrow(curveextrema(ghat, sb.ncss))` turning points include small
+wiggles at the ends.  When a curve has two peaks of similar height,
+which one is the highest can change with small changes in the fit;
+simulation from the variance matrix shows whether this matters
+(`p.mode` is the proportion of draws whose minimum is at the same
+local minimum as the fitted curve).
 
 ```{r ncss-modes}
 min.sim <- curvefeatures(ghat, sb.ncss, V.knots, feature = "min",
                          method = "simulate", nsim = 2000, seed = 1)
 min.sim[, c("value", "x", "x.lwr", "x.upr", "p.mode")]
-md <- attr(min.sim, "modes")
-md[md$prob > 0.01, ]
 ```
+
+Here `r round(100 * min.sim$p.mode)`% of the draws have their minimum
+at the same place, and the simulation interval for the time
+(`r sprintf("%.1f", min.sim$x.lwr)` to `r sprintf("%.1f", min.sim$x.upr)`
+ms) is similar to the Fieller interval.
+
 The time of the steepest fall in acceleration (`feature = "minrate"`)
 shows why an interval is better than a standard error for a location.
 
 ```{r ncss-minrate}
 mrate <- curvefeatures(ghat, sb.ncss, V.knots, feature = "minrate")
-mrate[, c("value", "x", "se.x", "x.lwr", "x.upr")]
+mrate[, c("value", "x", "se.x", "x.lwr", "x.upr", "x.open")]
 ```
 
-The steepest fall is at `r sprintf("%.2f", mrate$x)` ms.  The delta
-method gives a standard error of only `r signif(mrate$se.x, 2)` ms,
-because the third derivative of the fit is very large there, whereas
-the Fieller interval, `r sprintf("%.2f", mrate$x.lwr)` to
-`r sprintf("%.2f", mrate$x.upr)` ms, lies almost entirely on one side
-of the estimate.
+The steepest fall, `r sprintf("%.1f", mrate$value)` g per ms, is
+estimated at `r sprintf("%.1f", mrate$x)` ms, and the delta method
+gives a standard error of `r sprintf("%.1f", mrate$se.x)` ms.  The
+Fieller interval, however, is `r sprintf("%.1f", mrate$x.lwr)` to
+`r sprintf("%.1f", mrate$x.upr)` ms: the second derivative of the
+fitted curve is nowhere significantly different from zero, so the data
+do not determine where the rate of change is greatest, even though
+the rate itself is well determined.
 
 `curvearea` gives the area under the curve (as does `area.ncss`), and
 `dncss` and `d2ncss` the first and second derivatives at given times.
+The `knots` option is now reset to its default.
+
+```{r ncss-reset}
+asreml.options(knots = 50)
+```
 
 # Discussion
 
