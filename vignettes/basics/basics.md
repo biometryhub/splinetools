@@ -650,15 +650,18 @@ splcheck(fm5)
 ```
 
 Raising `knots` to at least the number of distinct times gives the full
-rank NCSS.  The option must stay set while the fit is used, because
-`predict` refits the model with the current options; it is reset at
-the end of the NCSS sections.
+rank NCSS.  A second catch is that `predict` refits the model with the
+*current* options, not those stored in the fit (in `fm5$options`), so
+after the option is reset, as here, `predict(fm5, ...)` would refit
+`spl()` with 50 knots.  `asrpredict` predicts with the fit's own
+options, and is used below.
 
 
 ``` r
 asreml.options(knots = 100)
 fm5 <- asreml(accel ~ 1 + times, random = ~ spl(times), data = mcycle)
 ## Notice  : Spline design points closer than .005520 have been merged
+asreml.options(knots = 50)
 mcycle$fit5 <- fitted(fm5)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit1), data = mcycle, color = "blue") +
@@ -682,8 +685,8 @@ standard errors, on the fine grid.
 
 
 ``` r
-p.knots <- predict(fm5, classify = "times", levels = list(times = xx),
-                   vcov = TRUE, maxit = 1)
+p.knots <- asrpredict(fm5, classify = "times", levels = list(times = xx),
+                      vcov = TRUE, maxit = 1)
 ## Notice  : Spline design points closer than .005520 have been merged
 ghat <- p.knots$pvals$predicted.value       # the curve at the knots
 V.knots <- as.matrix(p.knots$vcov)
@@ -729,8 +732,8 @@ the linear interpolation between the data values:
 
 ``` r
 sb.ncss <- splinebasis(QG(xx))
-p.fine <- predict(fm5, classify = "times", levels = list(times = fine),
-                  maxit = 1)$pvals$predicted.value
+p.fine <- asrpredict(fm5, classify = "times", levels = list(times = fine),
+                     maxit = 1)$pvals$predicted.value
 ## Notice  : Spline design points closer than .005520 have been merged
 max(abs(p.fine - approx(xx, ghat, fine)$y))                # linear
 ## [1] 1.429967e-13
@@ -821,12 +824,6 @@ the rate itself is well determined.
 
 `curvearea` gives the area under the curve (as does `area.ncss`), and
 `dncss` and `d2ncss` the first and second derivatives at given times.
-The `knots` option is now reset to its default.
-
-
-``` r
-asreml.options(knots = 50)
-```
 
 # Discussion
 

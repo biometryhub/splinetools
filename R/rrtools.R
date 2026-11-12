@@ -235,7 +235,8 @@ gencoef <- function(asr, factor = "Gen", terms = NULL) {
 ##' \code{vcov = TRUE} (for the genetic curves alone, the fixed terms are
 ##' then ignored instead of subtracted).  Predictions use \code{maxit = 1},
 ##' so they can differ slightly from the converged fit if it had not quite
-##' converged.
+##' converged.  They are made with \code{\link{asrpredict}}, so with the
+##' options the model was fitted with.
 ##'
 ##' @title Random regression coefficients from predictions
 ##' @param asr a fitted \code{asreml} object
@@ -284,9 +285,9 @@ predcoef <- function(asr, factor = "Gen", xname, x, basis, drop = NULL,
     lev <- stats::setNames(list(x), xname)
     cls <- paste0(factor, ":", xname)
     if (is.null(total) && !vcov) {
-        pg <- stats::predict(asr, classify = cls, ignore = setdiff(tm, gen),
+        pg <- asrpredict(asr, classify = cls, ignore = setdiff(tm, gen),
                              levels = lev, maxit = 1, ...)$pvals
-        pf <- stats::predict(asr, classify = xname, ignore = tm, levels = lev, maxit = 1, ...)$pvals
+        pf <- asrpredict(asr, classify = xname, ignore = tm, levels = lev, maxit = 1, ...)$pvals
         levs <- unique(as.character(pg[[factor]]))
         G <- matrix(pg$predicted.value, nrow = length(levs), byrow = TRUE, dimnames = list(levs, x))
         G <- sweep(G, 2, pf$predicted.value)           # remove the fixed effects part
@@ -298,7 +299,7 @@ predcoef <- function(asr, factor = "Gen", xname, x, basis, drop = NULL,
             if (attr(stats::terms(ff), "intercept") == 1) fx <- c("(Intercept)", fx)
             ign <- c(ign, fx)
         }
-        pr <- stats::predict(asr, classify = cls, ignore = ign, levels = lev,
+        pr <- asrpredict(asr, classify = cls, ignore = ign, levels = lev,
                              vcov = vcov, maxit = 1, ...)
         pg <- pr$pvals
         levs <- unique(as.character(pg[[factor]]))

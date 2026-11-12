@@ -126,14 +126,15 @@ splcheck(fm5)
 
 asreml.options(knots = 100)
 fm5 <- asreml(accel ~ 1 + times, random = ~ spl(times), data = mcycle)
+asreml.options(knots = 50)
 mcycle$fit5 <- fitted(fm5)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit1), data = mcycle, color = "blue") +
   geom_line(mapping = aes(x = times, y = fit3), data = mcycle, color = "darkgreen") +
   geom_line(mapping = aes(x = times, y = fit5), data = mcycle, color = "red")
 
-p.knots <- predict(fm5, classify = "times", levels = list(times = xx),
-                   vcov = TRUE, maxit = 1)
+p.knots <- asrpredict(fm5, classify = "times", levels = list(times = xx),
+                      vcov = TRUE, maxit = 1)
 ghat <- p.knots$pvals$predicted.value       # the curve at the knots
 V.knots <- as.matrix(p.knots$vcov)
 fine <- seq(min(xx), max(xx), length.out = 501)
@@ -148,8 +149,8 @@ c(spl = fm5$loglik, ncss = fm6$loglik)
 max(abs(fitted(fm5) - fitted(fm6)))
 
 sb.ncss <- splinebasis(QG(xx))
-p.fine <- predict(fm5, classify = "times", levels = list(times = fine),
-                  maxit = 1)$pvals$predicted.value
+p.fine <- asrpredict(fm5, classify = "times", levels = list(times = fine),
+                     maxit = 1)$pvals$predicted.value
 max(abs(p.fine - approx(xx, ghat, fine)$y))                # linear
 max(abs(p.fine - as.vector(curvevalues(ghat, sb.ncss, fine))))  # not the NCSS
 
@@ -164,5 +165,3 @@ min.sim[, c("value", "x", "x.lwr", "x.upr", "p.mode")]
 
 mrate <- curvefeatures(ghat, sb.ncss, V.knots, feature = "minrate")
 mrate[, c("value", "x", "se.x", "x.lwr", "x.upr", "x.open")]
-
-asreml.options(knots = 50)

@@ -78,7 +78,8 @@ coefficients is also returned, for \code{\link{curvefeatures}} or
 \code{vcov = TRUE} (for the genetic curves alone, the fixed terms are
 then ignored instead of subtracted).  Predictions use \code{maxit = 1},
 so they can differ slightly from the converged fit if it had not quite
-converged.
+converged.  They are made with \code{\link{asrpredict}}, so with the
+options the model was fitted with.
 }
 \seealso{
 \code{\link{gencoef}}, \code{\link{rrarea}}, \code{\link{rrcurves}}

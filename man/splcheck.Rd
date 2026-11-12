@@ -53,6 +53,12 @@ natural cubic spline with those knots, so it cannot be reconstructed.
 Set \code{asreml.options(knots = )} to at least the number of distinct
 values for a full rank \code{spl()}, or use \code{\link{ncss}} (with
 \code{nknots} for reduced rank) and \code{mbf}, whose form is known.
+\item \emph{Options at prediction.}  \code{predict} refits the model
+with the current \code{asreml.options()}, not the options stored in
+the fit, so changing \code{knots} after fitting changes the
+predictions.  \code{splcheck} warns if the current \code{knots} differs
+from the fit's; \code{\link{asrpredict}} predicts with the fit's own
+options.
 }
 }
 \seealso{

@@ -55,6 +55,12 @@
 ##' Set \code{asreml.options(knots = )} to at least the number of distinct
 ##' values for a full rank \code{spl()}, or use \code{\link{ncss}} (with
 ##' \code{nknots} for reduced rank) and \code{mbf}, whose form is known.
+##' \item \emph{Options at prediction.}  \code{predict} refits the model
+##' with the current \code{asreml.options()}, not the options stored in
+##' the fit, so changing \code{knots} after fitting changes the
+##' predictions.  \code{splcheck} warns if the current \code{knots} differs
+##' from the fit's; \code{\link{asrpredict}} predicts with the fit's own
+##' options.
 ##' }
 ##'
 ##' @title Check spl() terms in an asreml model
@@ -76,6 +82,13 @@ splcheck <- function(asr, data = NULL, warn = TRUE) {
     if (is.null(st)) {
         message("No spl() terms.")
         return(invisible(NULL))
+    }
+    if (warn && "asreml" %in% loadedNamespaces() && is.numeric(asr$options$knots)) {
+        ko <- try(utils::getFromNamespace("asreml.options", "asreml")()$knots, silent = TRUE)
+        if (!inherits(ko, "try-error") && is.numeric(ko) && ko != asr$options$knots)
+            warning("the fit used asreml.options(knots = ", asr$options$knots,
+                    ") but the current option is ", ko, "; predict() would refit with ", ko,
+                    " knots.  Use asrpredict(), which uses the fit's own options.", call. = FALSE)
     }
     if (warn) {
         msg <- paste0("spl() term(s): ", paste(st$term, collapse = ", "), ".  ",
@@ -102,8 +115,12 @@ splcheck <- function(asr, data = NULL, warn = TRUE) {
     st <- .splterms(asr)
     if (is.null(st)) return(NULL)
     d <- .asrdata(asr, data)
+    ## the knots option the model was fitted with (stored in the fit), else
+    ## the current session option, else the asreml default
     kdef <- 50
-    if ("asreml" %in% loadedNamespaces()) {     # loaded whenever there is a fit
+    if (is.numeric(asr$options$knots)) {
+        kdef <- asr$options$knots
+    } else if ("asreml" %in% loadedNamespaces()) {
         ko <- try(utils::getFromNamespace("asreml.options", "asreml")()$knots, silent = TRUE)
         if (!inherits(ko, "try-error") && is.numeric(ko)) kdef <- ko
     }

@@ -572,13 +572,16 @@ splcheck(fm5)
 ```
 
 Raising `knots` to at least the number of distinct times gives the full
-rank NCSS.  The option must stay set while the fit is used, because
-`predict` refits the model with the current options; it is reset at
-the end of the NCSS sections.
+rank NCSS.  A second catch is that `predict` refits the model with the
+*current* options, not those stored in the fit (in `fm5$options`), so
+after the option is reset, as here, `predict(fm5, ...)` would refit
+`spl()` with 50 knots.  `asrpredict` predicts with the fit's own
+options, and is used below.
 
 ```{r ncss-fit, fig.cap = "The blue line is for a random B-spline fit, the green line is the fit using a P-spline with the same number of knots and the red line is the NCSS fit."}
 asreml.options(knots = 100)
 fm5 <- asreml(accel ~ 1 + times, random = ~ spl(times), data = mcycle)
+asreml.options(knots = 50)
 mcycle$fit5 <- fitted(fm5)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit1), data = mcycle, color = "blue") +
@@ -597,8 +600,8 @@ evaluates the natural cubic spline through those values, and its
 standard errors, on the fine grid.
 
 ```{r ncss-bands, warning = FALSE, fig.cap = "The solid line is the NCSS fit, while the dashed lines provide prediction interval bands on the fit."}
-p.knots <- predict(fm5, classify = "times", levels = list(times = xx),
-                   vcov = TRUE, maxit = 1)
+p.knots <- asrpredict(fm5, classify = "times", levels = list(times = xx),
+                      vcov = TRUE, maxit = 1)
 ghat <- p.knots$pvals$predicted.value       # the curve at the knots
 V.knots <- as.matrix(p.knots$vcov)
 fine <- seq(min(xx), max(xx), length.out = 501)
@@ -634,8 +637,8 @@ the linear interpolation between the data values:
 
 ```{r ncss-trap, warning = FALSE}
 sb.ncss <- splinebasis(QG(xx))
-p.fine <- predict(fm5, classify = "times", levels = list(times = fine),
-                  maxit = 1)$pvals$predicted.value
+p.fine <- asrpredict(fm5, classify = "times", levels = list(times = fine),
+                     maxit = 1)$pvals$predicted.value
 max(abs(p.fine - approx(xx, ghat, fine)$y))                # linear
 max(abs(p.fine - as.vector(curvevalues(ghat, sb.ncss, fine))))  # not the NCSS
 ```
@@ -700,11 +703,6 @@ the rate itself is well determined.
 
 `curvearea` gives the area under the curve (as does `area.ncss`), and
 `dncss` and `d2ncss` the first and second derivatives at given times.
-The `knots` option is now reset to its default.
-
-```{r ncss-reset}
-asreml.options(knots = 50)
-```
 
 # Discussion
 
