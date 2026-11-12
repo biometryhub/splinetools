@@ -13,3 +13,22 @@ test_that("curvepredict gives the natural cubic spline and its standard errors",
   d1 <- curvepredict(g, QG(kn), x, deriv = 1)
   expect_equal(d1$predicted.value, stats::splinefun(kn, g, method = "natural")(x, 1), tolerance = 1e-9)
 })
+
+test_that("pvalscoef recovers the coefficients and their variance from predictions", {
+  x <- seq(0, 1, length = 31)
+  Bo <- Bspline(x, 0, 1, nknots = 6, deg = 3, xname = "t")
+  sb <- splinebasis(Bo)
+  set.seed(5)
+  th <- rnorm(sb$ncol)
+  A <- sb$fun(x)
+  Vth <- crossprod(matrix(rnorm(sb$ncol^2), sb$ncol)) / 10
+  pv <- data.frame(t = x, predicted.value = as.vector(A %*% th))
+  cc <- pvalscoef(list(pvals = pv, vcov = A %*% Vth %*% t(A)), Bo, "t")
+  expect_equal(as.vector(cc$coef), th, tolerance = 1e-10)
+  expect_equal(cc$vcov, Vth, tolerance = 1e-8)
+  ## curvepredict accepts the list directly
+  p <- curvepredict(cc, Bo, x, xname = "t")
+  expect_equal(p$predicted.value, pv$predicted.value, tolerance = 1e-10)
+  expect_warning(pvalscoef(transform(pv, predicted.value = predicted.value + rnorm(31)), Bo, "t"),
+                 "not exactly in the span")
+})

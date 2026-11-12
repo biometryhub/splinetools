@@ -458,10 +458,20 @@ band.plot <- function(pred, data = mcycle) {
 }
 ```
 
+An `mbf` term can only be predicted at the data times, so the curve is
+predicted there, with its variance matrix, and drawn on a fine grid of
+times.  The fitted curve is a B-spline with the 20 knots, so `pvalscoef`
+recovers its coefficients on that basis exactly from the predictions,
+and `curvepredict` evaluates the curve and its standard errors on the
+fine grid.
+
 
 ``` r
-fm1.pred <- predict(fm1, classify = "times",
-                    levels = list(times = xx), maxit = 1)
+fine <- seq(min(xx), max(xx), length.out = 501)
+p1 <- asrpredict(fm1, classify = "times", levels = list(times = xx),
+                 vcov = TRUE, maxit = 1)
+c1 <- pvalscoef(p1, Bs.obj, "times")
+fm1.pred <- list(pvals = curvepredict(c1, Bs.obj, fine, xname = "times"))
 band.plot(fm1.pred)
 ```
 
@@ -539,8 +549,10 @@ interval bands are given in Figure \@ref(fig:ps-bands).
 
 
 ``` r
-fm3.pred <- predict(fm3, classify = "times",
-                    levels = list(times = xx), maxit = 1)
+p3 <- asrpredict(fm3, classify = "times", levels = list(times = xx),
+                 vcov = TRUE, maxit = 1)
+c3 <- pvalscoef(p3, Ps.obj, "times")
+fm3.pred <- list(pvals = curvepredict(c3, Ps.obj, fine, xname = "times"))
 band.plot(fm3.pred)
 ```
 

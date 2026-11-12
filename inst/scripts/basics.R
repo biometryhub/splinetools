@@ -67,8 +67,11 @@ band.plot <- function(pred, data = mcycle) {
     labs(x = "time (ms)", y = "acceleration (g)")
 }
 
-fm1.pred <- predict(fm1, classify = "times",
-                    levels = list(times = xx), maxit = 1)
+fine <- seq(min(xx), max(xx), length.out = 501)
+p1 <- asrpredict(fm1, classify = "times", levels = list(times = xx),
+                 vcov = TRUE, maxit = 1)
+c1 <- pvalscoef(p1, Bs.obj, "times")
+fm1.pred <- list(pvals = curvepredict(c1, Bs.obj, fine, xname = "times"))
 band.plot(fm1.pred)
 
 Ps.obj <- Pspline(xx, min(xx), max(xx), nknots = 20, deg = 3, order = 2,
@@ -93,8 +96,10 @@ base.plot +
   geom_line(mapping = aes(x = times, y = fit3), data = mcycle,
             color = "darkgreen")
 
-fm3.pred <- predict(fm3, classify = "times",
-                    levels = list(times = xx), maxit = 1)
+p3 <- asrpredict(fm3, classify = "times", levels = list(times = xx),
+                 vcov = TRUE, maxit = 1)
+c3 <- pvalscoef(p3, Ps.obj, "times")
+fm3.pred <- list(pvals = curvepredict(c3, Ps.obj, fine, xname = "times"))
 band.plot(fm3.pred)
 
 # boerPspl <- function(order, kappa, Jg = Penalty) {
