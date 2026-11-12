@@ -219,6 +219,24 @@ gencoef <- function(asr, factor = "Gen", terms = NULL) {
 ##' by least squares.  This works for any variance structure, including
 ##' \code{str()} terms, for which \code{\link{gencoef}} cannot be used.
 ##'
+##' With \code{total}, the curves are the total curves of each level
+##' instead: the fixed effects, the random terms named in \code{total} (for
+##' example a smooth trend over time) and the terms of \code{factor}.  The
+##' basis must then span these total curves, for example a
+##' \code{\link{splinebasis}} combining the bases of the trend and the
+##' genetic curves.  When \code{x} has only as many values as the basis has
+##' columns, any values can be fitted, so the check that the curves lie in
+##' the span of the basis is no longer informative; make sure the basis is
+##' right.
+##'
+##' With \code{vcov = TRUE} the prediction error variance matrix of the
+##' coefficients is also returned, for \code{\link{curvefeatures}} or
+##' \code{\link{rrarea}}.  It is found from a single \code{predict} with
+##' \code{vcov = TRUE} (for the genetic curves alone, the fixed terms are
+##' then ignored instead of subtracted).  Predictions use \code{maxit = 1},
+##' so they can differ slightly from the converged fit if it had not quite
+##' converged.
+##'
 ##' @title Random regression coefficients from predictions
 ##' @param asr a fitted \code{asreml} object
 ##' @param factor the name of the factor (for example \code{"Gen"})
@@ -229,30 +247,63 @@ gencoef <- function(asr, factor = "Gen", terms = NULL) {
 ##' example \code{as.matrix(rrbasis(Ps.obj, x)[, -1])}
 ##' @param drop random terms involving \code{factor} that are not part of
 ##' the curves (for example \code{"Gen:dfac"})
+##' @param total \code{NULL} for the curves of \code{factor} alone, or a
+##' character vector of the other random terms to include in total curves
+##' (for example \code{c("mbf(zs)", "mbf(ds)")}); use \code{character(0)}
+##' for the fixed effects plus the curves of \code{factor}
+##' @param vcov if \code{TRUE}, also return the variance matrix of the
+##' coefficients
 ##' @param ... further arguments for \code{predict}, such as \code{pworkspace}
 ##' @return A matrix with one row per level of \code{factor} and one column
-##' per basis function.
+##' per basis function or, if \code{vcov = TRUE}, a list with this matrix
+##' (\code{coef}) and the variance matrix (\code{vcov}), whose rows and
+##' columns are the levels in turn, with the basis functions within each.
 ##' @seealso \code{\link{gencoef}}, \code{\link{rrarea}}, \code{\link{rrcurves}}
 ##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
 ##' @export
 ##'
-predcoef <- function(asr, factor = "Gen", xname, x, basis, drop = NULL, ...) {
+predcoef <- function(asr, factor = "Gen", xname, x, basis, drop = NULL,
+                     total = NULL, vcov = FALSE, ...) {
     basis <- as.matrix(basis)
     if (nrow(basis) != length(x)) stop("basis must have one row for each value of x.\n")
     if (qr(basis)$rank < ncol(basis)) stop("basis does not have full column rank at x.\n")
     tm <- names(asr$G.param)
     gen <- tm[startsWith(tm, factor) & !(tm %in% drop)]
+    bad <- setdiff(total, tm)
+    if (length(bad) > 0) stop("terms in total not in the model: ", paste(bad, collapse = ", "), ".\n")
     lev <- stats::setNames(list(x), xname)
-    pg <- stats::predict(asr, classify = paste0(factor, ":", xname), ignore = setdiff(tm, gen),
-                  levels = lev, maxit = 1, ...)$pvals
-    pf <- stats::predict(asr, classify = xname, ignore = tm, levels = lev, maxit = 1, ...)$pvals
-    levs <- unique(as.character(pg[[factor]]))
-    G <- matrix(pg$predicted.value, nrow = length(levs), byrow = TRUE, dimnames = list(levs, x))
-    G <- sweep(G, 2, pf$predicted.value)               # remove the fixed effects part
-    theta <- G %*% basis %*% solve(crossprod(basis))
+    cls <- paste0(factor, ":", xname)
+    if (is.null(total) && !vcov) {
+        pg <- stats::predict(asr, classify = cls, ignore = setdiff(tm, gen),
+                             levels = lev, maxit = 1, ...)$pvals
+        pf <- stats::predict(asr, classify = xname, ignore = tm, levels = lev, maxit = 1, ...)$pvals
+        levs <- unique(as.character(pg[[factor]]))
+        G <- matrix(pg$predicted.value, nrow = length(levs), byrow = TRUE, dimnames = list(levs, x))
+        G <- sweep(G, 2, pf$predicted.value)           # remove the fixed effects part
+    } else {
+        ign <- setdiff(tm, c(gen, total))
+        if (is.null(total)) {                          # genetic curves: ignore the fixed terms
+            ff <- asr$formulae$fixed
+            fx <- attr(stats::terms(ff), "term.labels")
+            if (attr(stats::terms(ff), "intercept") == 1) fx <- c("(Intercept)", fx)
+            ign <- c(ign, fx)
+        }
+        pr <- stats::predict(asr, classify = cls, ignore = ign, levels = lev,
+                             vcov = vcov, maxit = 1, ...)
+        pg <- pr$pvals
+        levs <- unique(as.character(pg[[factor]]))
+        if (!identical(as.character(pg[[factor]]), rep(levs, each = length(x))))
+            stop("unexpected order of the predictions.\n")
+        G <- matrix(pg$predicted.value, nrow = length(levs), byrow = TRUE, dimnames = list(levs, x))
+    }
+    P <- solve(crossprod(basis), t(basis))              # q x m: values -> coefficients
+    theta <- G %*% t(P)
     resid <- max(abs(theta %*% t(basis) - G))
     if (resid > 1e-6 * max(1, max(abs(G))))
         warning("the predicted curves are not exactly in the span of the basis (max residual ",
                 signif(resid, 3), "); check the basis.\n")
-    theta
+    if (!vcov) return(theta)
+    K <- kronecker(diag(length(levs)), P)
+    V <- K %*% as.matrix(pr$vcov) %*% t(K)
+    list(coef = theta, vcov = (V + t(V)) / 2)
 }

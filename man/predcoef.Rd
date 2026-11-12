@@ -4,7 +4,17 @@
 \alias{predcoef}
 \title{Random regression coefficients from predictions}
 \usage{
-predcoef(asr, factor = "Gen", xname, x, basis, drop = NULL, ...)
+predcoef(
+  asr,
+  factor = "Gen",
+  xname,
+  x,
+  basis,
+  drop = NULL,
+  total = NULL,
+  vcov = FALSE,
+  ...
+)
 }
 \arguments{
 \item{asr}{a fitted \code{asreml} object}
@@ -22,11 +32,21 @@ example \code{as.matrix(rrbasis(Ps.obj, x)[, -1])}}
 \item{drop}{random terms involving \code{factor} that are not part of
 the curves (for example \code{"Gen:dfac"})}
 
+\item{total}{\code{NULL} for the curves of \code{factor} alone, or a
+character vector of the other random terms to include in total curves
+(for example \code{c("mbf(zs)", "mbf(ds)")}); use \code{character(0)}
+for the fixed effects plus the curves of \code{factor}}
+
+\item{vcov}{if \code{TRUE}, also return the variance matrix of the
+coefficients}
+
 \item{...}{further arguments for \code{predict}, such as \code{pworkspace}}
 }
 \value{
 A matrix with one row per level of \code{factor} and one column
-per basis function.
+per basis function or, if \code{vcov = TRUE}, a list with this matrix
+(\code{coef}) and the variance matrix (\code{vcov}), whose rows and
+columns are the levels in turn, with the basis functions within each.
 }
 \description{
 Random regression coefficients for each level of a factor, from predictions
@@ -41,6 +61,24 @@ common to all levels, is then subtracted.  Because each curve lies in
 the space spanned by the basis, the coefficients are recovered exactly
 by least squares.  This works for any variance structure, including
 \code{str()} terms, for which \code{\link{gencoef}} cannot be used.
+
+With \code{total}, the curves are the total curves of each level
+instead: the fixed effects, the random terms named in \code{total} (for
+example a smooth trend over time) and the terms of \code{factor}.  The
+basis must then span these total curves, for example a
+\code{\link{splinebasis}} combining the bases of the trend and the
+genetic curves.  When \code{x} has only as many values as the basis has
+columns, any values can be fitted, so the check that the curves lie in
+the span of the basis is no longer informative; make sure the basis is
+right.
+
+With \code{vcov = TRUE} the prediction error variance matrix of the
+coefficients is also returned, for \code{\link{curvefeatures}} or
+\code{\link{rrarea}}.  It is found from a single \code{predict} with
+\code{vcov = TRUE} (for the genetic curves alone, the fixed terms are
+then ignored instead of subtracted).  Predictions use \code{maxit = 1},
+so they can differ slightly from the converged fit if it had not quite
+converged.
 }
 \seealso{
 \code{\link{gencoef}}, \code{\link{rrarea}}, \code{\link{rrcurves}}

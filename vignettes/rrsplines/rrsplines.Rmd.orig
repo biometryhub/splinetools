@@ -784,4 +784,148 @@ and 4).  The area under the curve is dominated by the later period,
 when the varieties differ most and the models agree well, which is why
 the areas hardly distinguish the models.
 
+# Features of the curves: the maximum rate of grain fill
+
+Other features of the curves can matter more than the area, for
+example the maximum rate of grain fill and the time at which it
+occurs, or the maximum of a curve and where it is.  Every curve here is
+a spline, $g(t) = \mathbf{a}(t)^T\boldsymbol{\theta}$ with
+$\mathbf{a}(t)$ piecewise polynomial, so these features can be found
+exactly: on each piece between knots $g'$ and $g''$ are polynomials,
+and the turning points are their roots.  `curveextrema` finds every
+local maximum and minimum of a curve or of its derivative, and
+`curvefeatures` the global one, with intervals.
+
+The rate of grain fill of a variety is the derivative of its total
+curve, the overall trend plus the variety curve, so the features are
+found for the total curves.  The trend includes the `mbf(ds)` term,
+whose B-spline basis has different knots from the P-spline, so the
+basis of the total curves combines the two; `splinebasis` forms it,
+with the union of the knots as breakpoints and without the columns
+that the two bases share (both contain all cubic polynomials).
+`predcoef` with `total` predicts the total curves of each variety at
+the 11 times, including the fixed effects and the named trend terms,
+and with `vcov = TRUE` also returns the prediction error variance
+matrix of the coefficients.
+
+```{r maxrate-coef, warning = FALSE}
+tb <- splinebasis(Ps.obj, Bspline(myds, 0, 1, 5, 3, xname = "ds"))
+tb
+tot <- predcoef(fmtb, "Gen", "ds", myds, tb$fun(myds), drop = "Gen:dfac",
+                total = c("mbf(zs)", "mbf(ds)"), vcov = TRUE,
+                pworkspace = "10Gb")
+## the same curves as trend + variety curve above (up to the single
+## iteration used by predict)
+max(abs(curvevalues(tot$coef, tb, tgrid)[gens, ] - full.curves[gens, ]))
+```
+
+## Intervals for the time of the maximum rate
+
+The maximum rate is $g'(t^*)$, where $g''(t^*) = 0$.  Its prediction
+error variance follows from the delta method: at $t^*$ the location
+does not contribute, so the variance is
+$\mathbf{a}'(t^*)^T\mathbf{V}\mathbf{a}'(t^*)$.  The time $t^*$ is
+harder.  For a cubic spline $g''$ is linear on each piece,
+$b_0 + b_1 u$, and $t^*$ is the ratio $-b_0/b_1$ of two linear
+functions of $\boldsymbol{\theta}$; this is Fieller's problem, and a
+standard error from the delta method can be misleading when the
+denominator (the curvature of the rate) is poorly determined.
+`curvefeatures` gives the Fieller interval: the set of $t$ for which
+$H_0: g''(t) = 0$ is not rejected,
+$\{t : (\mathbf{a}''(t)^T\hat{\boldsymbol\theta})^2 \le z^2\,
+\mathbf{a}''(t)^T\mathbf{V}\mathbf{a}''(t)\}$, which can be
+asymmetric.  Because $\mathbf{V}$ is the prediction error variance of
+random effects, these are prediction intervals.
+
+```{r maxrate}
+mr <- curvefeatures(tot$coef, tb, tot$vcov, feature = "maxrate")
+mr <- data.frame(rate = mr$value / 1207, rate.lwr = mr$value.lwr / 1207,
+                 rate.upr = mr$value.upr / 1207, dc = 1207 * mr$x,
+                 dc.lwr = 1207 * mr$x.lwr, dc.upr = 1207 * mr$x.upr,
+                 row.names = rownames(mr))
+head(round(mr[order(-mr$rate), ], 4))
+```
+
+```{r maxrate-plot, fig.cap = "Maximum rate of grain fill of each variety (per degree day) and the time at which it occurs, with 95\\% prediction intervals for the time (Fieller) and the rate (model 5)."}
+ggplot(mr, aes(x = dc, y = rate)) +
+  geom_errorbar(aes(xmin = dc.lwr, xmax = dc.upr), orientation = "y",
+                width = 0, alpha = 0.3) +
+  geom_errorbar(aes(ymin = rate.lwr, ymax = rate.upr), width = 0, alpha = 0.3) +
+  geom_point(size = 1) +
+  labs(x = "time of maximum rate (degree days)",
+       y = "maximum rate of grain fill (per degree day)")
+```
+
+```{r maxrate-asym}
+## asymmetry of the Fieller intervals: upper part / lower part
+summary((mr$dc.upr - mr$dc) / (mr$dc - mr$dc.lwr))
+```
+
+The maximum rate ranges from `r sprintf("%.3f", min(mr$rate))` to
+`r sprintf("%.3f", max(mr$rate))` per degree day, reached between
+`r round(min(mr$dc))` and `r round(max(mr$dc))` degree days, and the
+intervals for the time are `r round(min(mr$dc.upr - mr$dc.lwr))` to
+`r round(max(mr$dc.upr - mr$dc.lwr))` degree days wide (Figure
+\@ref(fig:maxrate-plot)).  Some are noticeably asymmetric.
+
+A curve can have more than one peak, and when two are of similar
+height which is the highest can change with small changes in the
+coefficients; neither the delta method nor the Fieller interval
+allows for this.  `curveextrema` lists every local maximum, and
+simulation from $N(\hat{\boldsymbol\theta}, \mathbf{V})$ gives
+quantile intervals and, in `p.mode`, the proportion of draws whose
+maximum is at the same peak as the fitted curve.
+
+```{r maxrate-modes}
+ex <- curveextrema(tot$coef, tb, deriv = 1)
+exmax <- ex[ex$type == "max", ]
+second <- exmax[ave(-exmax$value, exmax$curve, FUN = rank) == 2, ]
+nrow(second)                    # varieties with a second peak in the rate
+summary(1207 * second$x)        # where the second highest peaks are
+mr.sim <- curvefeatures(tot$coef, tb, tot$vcov, feature = "maxrate",
+                        method = "simulate", nsim = 1000, seed = 1)
+summary(mr.sim$p.mode)
+## simulation and Fieller limits for the time (degree days)
+lim.diff <- 1207 * cbind(lower = mr.sim$x.lwr - mr$dc.lwr / 1207,
+                         upper = mr.sim$x.upr - mr$dc.upr / 1207)
+summary(lim.diff)
+```
+
+Here the second peaks are all late in grain fill
+(after `r round(min(1207 * second$x))` degree days), where the rate is
+close to zero, and in every variety at least
+`r sprintf("%.1f", 100 * min(mr.sim$p.mode))`% of the draws have their
+maximum at the fitted peak.  The simulation intervals agree with the
+Fieller intervals: half of the limits differ by less than
+`r sprintf("%.1f", median(abs(lim.diff)))` degree days, and the largest
+difference is `r round(max(abs(lim.diff)))` degree days.
+
+## The maximum rate under the other models
+
+The same calculation for models 1 and 3, whose curves are on the same
+time scale (model 4 gives the same curves as model 3), shows how much
+more the models differ in this feature than in the area under the
+curve.
+
+```{r maxrate-models, warning = FALSE}
+mr.other <- lapply(list(fm = fm, fmt = fmt), function(m) {
+  th <- predcoef(m, "Gen", "ds", myds, tb$fun(myds), drop = "Gen:dfac",
+                 total = c("mbf(zs)", "mbf(ds)"), pworkspace = "10Gb")
+  curvefeatures(th, tb, feature = "maxrate")[gens, ]
+})
+mr.cor <- rbind(
+  time = sapply(mr.other, function(f) cor(1207 * f$x, mr[gens, "dc"])),
+  rate = sapply(mr.other, function(f) cor(f$value / 1207, mr[gens, "rate"])))
+round(mr.cor, 3)
+```
+
+The correlations with model 5 of the time of the maximum rate are only
+`r sprintf("%.2f", mr.cor["time", "fm"])` (model 1) and
+`r sprintf("%.2f", mr.cor["time", "fmt"])` (model 3), and of the
+maximum rate `r sprintf("%.2f", mr.cor["rate", "fm"])` and
+`r sprintf("%.2f", mr.cor["rate", "fmt"])`, compared with at least
+`r sprintf("%.3f", min(cor(AUC)))` for the areas.  Features that depend
+on the shape of the curves, rather than on their overall level, are
+where the choice of model matters.
+
 # References {-}

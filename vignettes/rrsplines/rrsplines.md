@@ -963,4 +963,185 @@ and 4).  The area under the curve is dominated by the later period,
 when the varieties differ most and the models agree well, which is why
 the areas hardly distinguish the models.
 
+# Features of the curves: the maximum rate of grain fill
+
+Other features of the curves can matter more than the area, for
+example the maximum rate of grain fill and the time at which it
+occurs, or the maximum of a curve and where it is.  Every curve here is
+a spline, $g(t) = \mathbf{a}(t)^T\boldsymbol{\theta}$ with
+$\mathbf{a}(t)$ piecewise polynomial, so these features can be found
+exactly: on each piece between knots $g'$ and $g''$ are polynomials,
+and the turning points are their roots.  `curveextrema` finds every
+local maximum and minimum of a curve or of its derivative, and
+`curvefeatures` the global one, with intervals.
+
+The rate of grain fill of a variety is the derivative of its total
+curve, the overall trend plus the variety curve, so the features are
+found for the total curves.  The trend includes the `mbf(ds)` term,
+whose B-spline basis has different knots from the P-spline, so the
+basis of the total curves combines the two; `splinebasis` forms it,
+with the union of the knots as breakpoints and without the columns
+that the two bases share (both contain all cubic polynomials).
+`predcoef` with `total` predicts the total curves of each variety at
+the 11 times, including the fixed effects and the named trend terms,
+and with `vcov = TRUE` also returns the prediction error variance
+matrix of the coefficients.
+
+
+``` r
+tb <- splinebasis(Ps.obj, Bspline(myds, 0, 1, 5, 3, xname = "ds"))
+tb
+## Spline basis: degree 3 with 11 columns on [ 0 , 1 ] and 7 interior breakpoints
+## Columns kept from the combined bases: 1 2 3 4 5 6 7 8 9 10 11
+tot <- predcoef(fmtb, "Gen", "ds", myds, tb$fun(myds), drop = "Gen:dfac",
+                total = c("mbf(zs)", "mbf(ds)"), vcov = TRUE,
+                pworkspace = "10Gb")
+## the same curves as trend + variety curve above (up to the single
+## iteration used by predict)
+max(abs(curvevalues(tot$coef, tb, tgrid)[gens, ] - full.curves[gens, ]))
+## [1] 0.001308734
+```
+
+## Intervals for the time of the maximum rate
+
+The maximum rate is $g'(t^*)$, where $g''(t^*) = 0$.  Its prediction
+error variance follows from the delta method: at $t^*$ the location
+does not contribute, so the variance is
+$\mathbf{a}'(t^*)^T\mathbf{V}\mathbf{a}'(t^*)$.  The time $t^*$ is
+harder.  For a cubic spline $g''$ is linear on each piece,
+$b_0 + b_1 u$, and $t^*$ is the ratio $-b_0/b_1$ of two linear
+functions of $\boldsymbol{\theta}$; this is Fieller's problem, and a
+standard error from the delta method can be misleading when the
+denominator (the curvature of the rate) is poorly determined.
+`curvefeatures` gives the Fieller interval: the set of $t$ for which
+$H_0: g''(t) = 0$ is not rejected,
+$\{t : (\mathbf{a}''(t)^T\hat{\boldsymbol\theta})^2 \le z^2\,
+\mathbf{a}''(t)^T\mathbf{V}\mathbf{a}''(t)\}$, which can be
+asymmetric.  Because $\mathbf{V}$ is the prediction error variance of
+random effects, these are prediction intervals.
+
+
+``` r
+mr <- curvefeatures(tot$coef, tb, tot$vcov, feature = "maxrate")
+mr <- data.frame(rate = mr$value / 1207, rate.lwr = mr$value.lwr / 1207,
+                 rate.upr = mr$value.upr / 1207, dc = 1207 * mr$x,
+                 dc.lwr = 1207 * mr$x.lwr, dc.upr = 1207 * mr$x.upr,
+                 row.names = rownames(mr))
+head(round(mr[order(-mr$rate), ], 4))
+##          rate rate.lwr rate.upr       dc   dc.lwr   dc.upr
+## SB166  0.0617   0.0570   0.0663 596.1948 580.3873 613.1329
+## DH_283 0.0616   0.0568   0.0664 603.3999 586.8012 621.4662
+## SB169  0.0613   0.0574   0.0653 550.8079 537.7684 563.6919
+## SB163  0.0606   0.0564   0.0647 559.2489 545.6223 572.9021
+## SB117  0.0590   0.0546   0.0634 580.8819 565.4471 596.9823
+## 3161   0.0590   0.0545   0.0635 585.2849 569.4710 601.9402
+```
+
+
+``` r
+ggplot(mr, aes(x = dc, y = rate)) +
+  geom_errorbar(aes(xmin = dc.lwr, xmax = dc.upr), orientation = "y",
+                width = 0, alpha = 0.3) +
+  geom_errorbar(aes(ymin = rate.lwr, ymax = rate.upr), width = 0, alpha = 0.3) +
+  geom_point(size = 1) +
+  labs(x = "time of maximum rate (degree days)",
+       y = "maximum rate of grain fill (per degree day)")
+```
+
+```{r maxrate-plot, echo = FALSE, purl = FALSE, out.width = "85%", fig.cap = "Maximum rate of grain fill of each variety (per degree day) and the time at which it occurs, with 95\\% prediction intervals for the time (Fieller) and the rate (model 5)."}
+knitr::include_graphics("rrsplines/figures/maxrate-plot-1.png")
+```
+
+
+``` r
+## asymmetry of the Fieller intervals: upper part / lower part
+summary((mr$dc.upr - mr$dc) / (mr$dc - mr$dc.lwr))
+##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+##  0.8911  0.9789  1.0092  1.0229  1.0497  1.5580
+```
+
+The maximum rate ranges from 0.032 to
+0.062 per degree day, reached between
+516 and 630 degree days, and the
+intervals for the time are 22 to
+136 degree days wide (Figure
+\@ref(fig:maxrate-plot)).  Some are noticeably asymmetric.
+
+A curve can have more than one peak, and when two are of similar
+height which is the highest can change with small changes in the
+coefficients; neither the delta method nor the Fieller interval
+allows for this.  `curveextrema` lists every local maximum, and
+simulation from $N(\hat{\boldsymbol\theta}, \mathbf{V})$ gives
+quantile intervals and, in `p.mode`, the proportion of draws whose
+maximum is at the same peak as the fitted curve.
+
+
+``` r
+ex <- curveextrema(tot$coef, tb, deriv = 1)
+exmax <- ex[ex$type == "max", ]
+second <- exmax[ave(-exmax$value, exmax$curve, FUN = rank) == 2, ]
+nrow(second)                    # varieties with a second peak in the rate
+## [1] 126
+summary(1207 * second$x)        # where the second highest peaks are
+##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+##    1008    1042    1048    1115    1207    1207
+mr.sim <- curvefeatures(tot$coef, tb, tot$vcov, feature = "maxrate",
+                        method = "simulate", nsim = 1000, seed = 1)
+summary(mr.sim$p.mode)
+##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
+##  0.9850  1.0000  1.0000  0.9999  1.0000  1.0000
+## simulation and Fieller limits for the time (degree days)
+lim.diff <- 1207 * cbind(lower = mr.sim$x.lwr - mr$dc.lwr / 1207,
+                         upper = mr.sim$x.upr - mr$dc.upr / 1207)
+summary(lim.diff)
+##      lower             upper          
+##  Min.   :-1.9526   Min.   :-2.159996  
+##  1st Qu.:-0.4122   1st Qu.:-0.728794  
+##  Median : 0.1247   Median :-0.088020  
+##  Mean   : 0.2228   Mean   :-0.006653  
+##  3rd Qu.: 0.9483   3rd Qu.: 0.400694  
+##  Max.   : 2.5257   Max.   :13.769003
+```
+
+Here the second peaks are all late in grain fill
+(after 1008 degree days), where the rate is
+close to zero, and in every variety at least
+98.5% of the draws have their
+maximum at the fitted peak.  The simulation intervals agree with the
+Fieller intervals: half of the limits differ by less than
+0.6 degree days, and the largest
+difference is 14 degree days.
+
+## The maximum rate under the other models
+
+The same calculation for models 1 and 3, whose curves are on the same
+time scale (model 4 gives the same curves as model 3), shows how much
+more the models differ in this feature than in the area under the
+curve.
+
+
+``` r
+mr.other <- lapply(list(fm = fm, fmt = fmt), function(m) {
+  th <- predcoef(m, "Gen", "ds", myds, tb$fun(myds), drop = "Gen:dfac",
+                 total = c("mbf(zs)", "mbf(ds)"), pworkspace = "10Gb")
+  curvefeatures(th, tb, feature = "maxrate")[gens, ]
+})
+mr.cor <- rbind(
+  time = sapply(mr.other, function(f) cor(1207 * f$x, mr[gens, "dc"])),
+  rate = sapply(mr.other, function(f) cor(f$value / 1207, mr[gens, "rate"])))
+round(mr.cor, 3)
+##         fm   fmt
+## time 0.913 0.903
+## rate 0.952 0.960
+```
+
+The correlations with model 5 of the time of the maximum rate are only
+0.91 (model 1) and
+0.90 (model 3), and of the
+maximum rate 0.95 and
+0.96, compared with at least
+0.991 for the areas.  Features that depend
+on the shape of the curves, rather than on their overall level, are
+where the choice of model matters.
+
 # References {-}

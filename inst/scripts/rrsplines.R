@@ -348,3 +348,53 @@ td$model <- factor(td$model, levels = setdiff(mods, "fmtb"))
 ggplot(td, aes(x = dc, y = cor, colour = model)) +
   geom_line(linewidth = 0.8) +
   labs(x = "degree days", y = "correlation with model 5")
+
+tb <- splinebasis(Ps.obj, Bspline(myds, 0, 1, 5, 3, xname = "ds"))
+tb
+tot <- predcoef(fmtb, "Gen", "ds", myds, tb$fun(myds), drop = "Gen:dfac",
+                total = c("mbf(zs)", "mbf(ds)"), vcov = TRUE,
+                pworkspace = "10Gb")
+## the same curves as trend + variety curve above (up to the single
+## iteration used by predict)
+max(abs(curvevalues(tot$coef, tb, tgrid)[gens, ] - full.curves[gens, ]))
+
+mr <- curvefeatures(tot$coef, tb, tot$vcov, feature = "maxrate")
+mr <- data.frame(rate = mr$value / 1207, rate.lwr = mr$value.lwr / 1207,
+                 rate.upr = mr$value.upr / 1207, dc = 1207 * mr$x,
+                 dc.lwr = 1207 * mr$x.lwr, dc.upr = 1207 * mr$x.upr,
+                 row.names = rownames(mr))
+head(round(mr[order(-mr$rate), ], 4))
+
+ggplot(mr, aes(x = dc, y = rate)) +
+  geom_errorbar(aes(xmin = dc.lwr, xmax = dc.upr), orientation = "y",
+                width = 0, alpha = 0.3) +
+  geom_errorbar(aes(ymin = rate.lwr, ymax = rate.upr), width = 0, alpha = 0.3) +
+  geom_point(size = 1) +
+  labs(x = "time of maximum rate (degree days)",
+       y = "maximum rate of grain fill (per degree day)")
+
+## asymmetry of the Fieller intervals: upper part / lower part
+summary((mr$dc.upr - mr$dc) / (mr$dc - mr$dc.lwr))
+
+ex <- curveextrema(tot$coef, tb, deriv = 1)
+exmax <- ex[ex$type == "max", ]
+second <- exmax[ave(-exmax$value, exmax$curve, FUN = rank) == 2, ]
+nrow(second)                    # varieties with a second peak in the rate
+summary(1207 * second$x)        # where the second highest peaks are
+mr.sim <- curvefeatures(tot$coef, tb, tot$vcov, feature = "maxrate",
+                        method = "simulate", nsim = 1000, seed = 1)
+summary(mr.sim$p.mode)
+## simulation and Fieller limits for the time (degree days)
+lim.diff <- 1207 * cbind(lower = mr.sim$x.lwr - mr$dc.lwr / 1207,
+                         upper = mr.sim$x.upr - mr$dc.upr / 1207)
+summary(lim.diff)
+
+mr.other <- lapply(list(fm = fm, fmt = fmt), function(m) {
+  th <- predcoef(m, "Gen", "ds", myds, tb$fun(myds), drop = "Gen:dfac",
+                 total = c("mbf(zs)", "mbf(ds)"), pworkspace = "10Gb")
+  curvefeatures(th, tb, feature = "maxrate")[gens, ]
+})
+mr.cor <- rbind(
+  time = sapply(mr.other, function(f) cor(1207 * f$x, mr[gens, "dc"])),
+  rate = sapply(mr.other, function(f) cor(f$value / 1207, mr[gens, "rate"])))
+round(mr.cor, 3)
