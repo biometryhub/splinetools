@@ -258,7 +258,10 @@ and are held at the boundary (`B`).  In the analysis a singularity is
 also detected (`S`), and the estimate of that variance component is
 not likely to be correct.  The basis functions for these components
 are removed, keeping only those whose components were estimated
-(`P`), and the model is refitted.
+(`P`), and the model is refitted.  A component at the boundary is
+effectively zero, so removing it leaves the fit essentially unchanged
+and gives a model whose components are all estimated.  The same is
+done for every adaptive model below.
 
 
 ``` r
@@ -388,9 +391,39 @@ summary(fm7)$varcomp
 ## units!R             4.966634e+02    63.712654 7.7953649     P 0.0
 ```
 
+Two of the coefficients of the smoothing parameter basis are at the
+boundary.  As for the unstructured model, the corresponding columns of
+$\mathbf{B}_\lambda$ are removed and the model is refitted; the REML
+log-likelihood is unchanged.
+
 
 ``` r
-mcycle$fit7 <- fitted(fm7)
+vc7 <- summary(fm7)$varcomp
+keep7 <- vc7$bound[grepl("^mbf", rownames(vc7))] == "P"
+Bl7a <- Bl7[, keep7, drop = FALSE]
+adap7a <- ownfun(adapBs, C = Bl7a)
+nl7a <- ncol(Bl7a)
+
+fm7a <- asreml(accel ~ 1,
+               random = ~ own(mbf(bsp), "adap7a", rep(0.1, nl7a),
+                              rep("V", nl7a), rep("P", nl7a)),
+               data = mcycle,
+               mbf = list(bsp = list(key = c("times", "times"),
+                                     cov = "Bs20.df")), maxit = 100)
+summary(fm7a)$varcomp
+##                        component    std.error   z.ratio bound %ch
+## mbf(bsp)!mbf(bsp).1    60.790376    54.861859 1.1080626     P 1.1
+## mbf(bsp)!mbf(bsp).2     2.678449     3.610381 0.7418744     P 1.0
+## mbf(bsp)!mbf(bsp).3 15143.008134 31238.142552 0.4847602     P 1.3
+## units!R               496.450464    63.672644 7.7969193     P 0.0
+c(fm7 = fm7$loglik, fm7a = fm7a$loglik)
+##       fm7      fm7a 
+## -492.3921 -492.3919
+```
+
+
+``` r
+mcycle$fit7 <- fitted(fm7a)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit6), data = mcycle,
             color = "blue") +
@@ -407,7 +440,7 @@ The `asreml` `predict` for this model fails when classifying by
 
 
 ``` r
-fm7.pred <- predict(fm7, classify = "times",
+fm7.pred <- predict(fm7a, classify = "times",
                     levels = list(times = xx), maxit = 1)
 ## Error in `asreml()`:
 ## ! Error   : times is not in the model, unable to predict using it
@@ -418,13 +451,20 @@ values and prediction standard errors can be calculated from them
 directly: if $\hat{\boldsymbol{\theta}}$ are the predicted
 coefficients with variance matrix $\mathbf{V}$, the fitted curve is
 $\mathbf{B}_p\hat{\boldsymbol{\theta}}$ with variance matrix
-$\mathbf{B}_p\mathbf{V}\mathbf{B}_p^T$.  Figure
-\@ref(fig:ab-struct-bands) shows the fit and prediction interval
-bands.
+$\mathbf{B}_p\mathbf{V}\mathbf{B}_p^T$.  The predicted coefficients
+include the intercept, $\hat\mu + \hat\theta_j$, and their variance
+matrix includes the variance of $\hat\mu$ and its covariances with the
+random coefficients.  Because the B-splines sum to one at every time,
+$\mathbf{B}_p(\hat\mu\mathbf{1} + \hat{\boldsymbol{\theta}}) =
+\hat\mu + \mathbf{B}_p\hat{\boldsymbol{\theta}}$, so this gives the
+fitted curve and its prediction error variance; for a basis that does
+not sum to one the intercept would have to be handled separately.
+Figure \@ref(fig:ab-struct-bands) shows the fit and prediction
+interval bands.
 
 
 ``` r
-fm7.coef <- predict(fm7, classify = "mbf(bsp)", vcov = TRUE, maxit = 1,
+fm7.coef <- predict(fm7a, classify = "mbf(bsp)", vcov = TRUE, maxit = 1,
                     simple = TRUE)
 
 ## Put the coefficients in the same order as the columns of the basis
@@ -486,9 +526,39 @@ summary(fm8)$varcomp
 ## units!R                  5.044397e+02    63.78703 7.9081853     P 0.0
 ```
 
+As for the unstructured adaptive B-spline, the columns of `Zs.df` whose
+components are at the boundary are removed and the model is refitted.
+
 
 ``` r
-mcycle$fit8 <- fitted(fm8)
+vc8 <- summary(fm8)$varcomp
+keep8 <- grepl("^mbf", rownames(vc8)) & vc8$bound == "P"
+keep8.cols <- sub(".*_", "", rownames(vc8)[keep8])
+keep8.cols
+## [1] "times.5"  "times.7"  "times.8"  "times.10" "times.11" "times.17"
+Zsa.df <- Zs.df[, c("times", keep8.cols)]
+
+fm8a <- asreml(accel ~ mbf(Xs) - 1, random = ~ diag(mbf(Zs)), data = mcycle,
+               mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
+                          Zs = list(key = c("times", "times"), cov = "Zsa.df")),
+               maxit = 50)
+summary(fm8a)$varcomp
+##                          component   std.error   z.ratio bound %ch
+## mbf(Zs)!mbf(Zs)_times.5  3886.8088  5604.58733 0.6935049     P 0.0
+## mbf(Zs)!mbf(Zs)_times.7  3421.1566  5416.67067 0.6315977     P 0.1
+## mbf(Zs)!mbf(Zs)_times.8  7521.7501 11297.22036 0.6658054     P 0.1
+## mbf(Zs)!mbf(Zs)_times.10 5914.4049  8803.89124 0.6717944     P 0.1
+## mbf(Zs)!mbf(Zs)_times.11  174.6293   521.81519 0.3346573     P 0.3
+## mbf(Zs)!mbf(Zs)_times.17  148.7692   283.95505 0.5239181     P 0.1
+## units!R                   504.4466    63.78831 7.9081350     P 0.0
+c(fm8 = fm8$loglik, fm8a = fm8a$loglik)
+##       fm8      fm8a 
+## -486.0374 -486.0373
+```
+
+
+``` r
+mcycle$fit8 <- fitted(fm8a)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit3), data = mcycle,
             color = "blue") +
@@ -505,7 +575,7 @@ bands.
 
 
 ``` r
-fm8.pred <- predict(fm8, classify = "times",
+fm8.pred <- predict(fm8a, classify = "times",
                     levels = list(times = xx), maxit = 1)
 band.plot(fm8.pred)
 ```
@@ -517,9 +587,10 @@ knitr::include_graphics("adaptive/figures/ap-diag-bands-1.png")
 Similarly, a structured adaptive P-spline can be fitted as follows.
 The smoothing parameter basis is now formed for the columns of
 `Zs.df`, and `ownfun` creates a second variance function, `adap9`,
-that holds it.  Because `adap7` is unchanged, `fm7` can still be used
-with `predict` or `update`.  Figure \@ref(fig:ap-struct-fit) compares
-the unstructured and structured adaptive P-spline fits.
+that holds it.  Because `adap7a` is unchanged, `fm7a` can still be used
+with `predict` or `update`.  Again the components at the boundary are
+removed and the model refitted.  Figure \@ref(fig:ap-struct-fit)
+compares the unstructured and structured adaptive P-spline fits.
 
 
 ``` r
@@ -527,7 +598,7 @@ Zdummy.x <- 1:(dim(Zs.df)[2] - 1)
 Pssp.obj <- Bspline(Zdummy.x, min(Zdummy.x), max(Zdummy.x), nknots = 3,
                     deg = 3, xname = "nbasis")
 Bl9 <- as.matrix(Pssp.obj$Bs[, -1]) * 100
-adap9 <- ownfun(adapBs, C = Bl9)   # fm7 still uses adap7
+adap9 <- ownfun(adapBs, C = Bl9)   # fm7a still uses adap7a
 nl9 <- ncol(Bl9)
 
 fm9 <- asreml(accel ~ mbf(Xs) - 1,
@@ -545,11 +616,34 @@ summary(fm9)$varcomp
 ## mbf(Zs)!mbf(Zs).4 6.210581e+00     6.29255 0.9869736     P   0
 ## mbf(Zs)!mbf(Zs).5 1.041060e+04 17645.03684 0.5900017     P   0
 ## units!R           5.042169e+02    64.64901 7.7992986     P   0
+
+vc9 <- summary(fm9)$varcomp
+keep9 <- vc9$bound[grepl("^mbf", rownames(vc9))] == "P"
+Bl9a <- Bl9[, keep9, drop = FALSE]
+adap9a <- ownfun(adapBs, C = Bl9a)
+nl9a <- ncol(Bl9a)
+
+fm9a <- asreml(accel ~ mbf(Xs) - 1,
+               random = ~ own(mbf(Zs), "adap9a", rep(0.1, nl9a),
+                              rep("V", nl9a), rep("P", nl9a)),
+               data = mcycle,
+               mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
+                          Zs = list(key = c("times", "times"), cov = "Zs.df")),
+               maxit = 50)
+summary(fm9a)$varcomp
+##                      component    std.error   z.ratio bound %ch
+## mbf(Zs)!mbf(Zs).1    45.667475    48.934068 0.9332450     P   0
+## mbf(Zs)!mbf(Zs).2     6.211564     6.292885 0.9870773     P   0
+## mbf(Zs)!mbf(Zs).3 10411.016499 17642.774115 0.5901009     P   0
+## units!R             504.217038    64.649012 7.7993000     P   0
+c(fm9 = fm9$loglik, fm9a = fm9a$loglik)
+##       fm9      fm9a 
+## -488.9934 -488.9934
 ```
 
 
 ``` r
-mcycle$fit9 <- fitted(fm9)
+mcycle$fit9 <- fitted(fm9a)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit8), data = mcycle,
             color = "blue") +
@@ -567,7 +661,7 @@ the fit and prediction interval bands.
 
 
 ``` r
-fm9.pred <- predict(fm9, classify = "times",
+fm9.pred <- predict(fm9a, classify = "times",
                     levels = list(times = xx), maxit = 1)
 band.plot(fm9.pred)
 ```
@@ -683,9 +777,35 @@ summary(fm11)$varcomp
 ## mbf(D)!mbf(D).4 1.271891e-03           NA        NA     B  NA
 ## mbf(D)!mbf(D).5 2.789030e+07 4.657720e+07 0.5987973     P 0.1
 ## units!R         5.027590e+02 6.505783e+01 7.7278784     P 0.0
-c(NCSS = fm10a$loglik, adaptive = fm11$loglik)
-##      NCSS  adaptive 
-## -500.2929 -495.2745
+```
+
+Two elements of $\boldsymbol{\xi}$ are at the boundary, so, as for the
+other adaptive models, the corresponding columns of
+$\mathbf{B}_\lambda$ are removed and the model is refitted.
+
+
+``` r
+vc11 <- summary(fm11)$varcomp
+keep11 <- vc11$bound[grepl("^mbf", rownames(vc11))] == "P"
+Bl11a <- Bl11[, keep11, drop = FALSE]
+ancss11a <- ownfun(adapncss, QGobj = modifyList(qg, list(Bs = Bl11a)))
+nlama <- ncol(Bl11a)
+
+fm11a <- asreml(accel ~ 1 + times,
+                random = ~ own(mbf(D), "ancss11a", rep(0.01, nlama),
+                               rep("V", nlama), rep("P", nlama)),
+                data = mcycle,
+                mbf = list(D = list(key = c("times", "times"),
+                                    cov = "Dadap.df")), maxit = 50)
+summary(fm11a)$varcomp
+##                    component    std.error   z.ratio bound %ch
+## mbf(D)!mbf(D).1 1.331988e+05 1.783883e+05 0.7466787     P 0.4
+## mbf(D)!mbf(D).2 3.018906e+03 3.072543e+03 0.9825432     P 0.3
+## mbf(D)!mbf(D).3 2.788825e+07 4.658217e+07 0.5986894     P 0.1
+## units!R         5.027593e+02 6.505794e+01 7.7278694     P 0.0
+c(NCSS = fm10a$loglik, adaptive = fm11$loglik, refitted = fm11a$loglik)
+##      NCSS  adaptive  refitted 
+## -500.2929 -495.2745 -495.2745
 ```
 
 Figure \@ref(fig:ancss-compare) compares the ordinary and adaptive
@@ -695,7 +815,7 @@ with prediction interval bands.
 
 ``` r
 mcycle$fit10 <- fitted(fm10a)
-mcycle$fit11 <- fitted(fm11)
+mcycle$fit11 <- fitted(fm11a)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit10), data = mcycle,
             color = "blue") +
@@ -709,7 +829,7 @@ knitr::include_graphics("adaptive/figures/ancss-compare-1.png")
 
 
 ``` r
-fm11.pred <- predict(fm11, classify = "times",
+fm11.pred <- predict(fm11a, classify = "times",
                      levels = list(times = xx), maxit = 1)
 band.plot(fm11.pred)
 ```
@@ -729,9 +849,9 @@ about 35 ms seen in Figure \@ref(fig:ancss-compare).
 
 
 ``` r
-xi.hat <- summary(fm11)$varcomp$component[1:nlam]
+xi.hat <- summary(fm11a)$varcomp$component[1:nlama]
 lambda.df <- data.frame(times = mid,
-                        lambda = as.vector(Bl11 %*% xi.hat))
+                        lambda = as.vector(Bl11a %*% xi.hat))
 ggplot(lambda.df, aes(x = times, y = lambda)) +
   geom_line() + scale_y_log10() +
   labs(x = "time (ms)", y = "smoothing parameter")

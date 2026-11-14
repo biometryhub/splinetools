@@ -98,7 +98,22 @@ fm7 <- asreml(accel ~ 1,
                                     cov = "Bs20.df")), maxit = 50)
 summary(fm7)$varcomp
 
-mcycle$fit7 <- fitted(fm7)
+vc7 <- summary(fm7)$varcomp
+keep7 <- vc7$bound[grepl("^mbf", rownames(vc7))] == "P"
+Bl7a <- Bl7[, keep7, drop = FALSE]
+adap7a <- ownfun(adapBs, C = Bl7a)
+nl7a <- ncol(Bl7a)
+
+fm7a <- asreml(accel ~ 1,
+               random = ~ own(mbf(bsp), "adap7a", rep(0.1, nl7a),
+                              rep("V", nl7a), rep("P", nl7a)),
+               data = mcycle,
+               mbf = list(bsp = list(key = c("times", "times"),
+                                     cov = "Bs20.df")), maxit = 100)
+summary(fm7a)$varcomp
+c(fm7 = fm7$loglik, fm7a = fm7a$loglik)
+
+mcycle$fit7 <- fitted(fm7a)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit6), data = mcycle,
             color = "blue") +
@@ -106,11 +121,11 @@ base.plot +
             color = "red")
 
 try({
-fm7.pred <- predict(fm7, classify = "times",
+fm7.pred <- predict(fm7a, classify = "times",
                     levels = list(times = xx), maxit = 1)
 })
 
-fm7.coef <- predict(fm7, classify = "mbf(bsp)", vcov = TRUE, maxit = 1,
+fm7.coef <- predict(fm7a, classify = "mbf(bsp)", vcov = TRUE, maxit = 1,
                     simple = TRUE)
 
 ## Put the coefficients in the same order as the columns of the basis
@@ -131,14 +146,27 @@ fm8 <- asreml(accel ~ mbf(Xs) - 1, random = ~ diag(mbf(Zs)), data = mcycle,
               maxit = 50)
 summary(fm8)$varcomp
 
-mcycle$fit8 <- fitted(fm8)
+vc8 <- summary(fm8)$varcomp
+keep8 <- grepl("^mbf", rownames(vc8)) & vc8$bound == "P"
+keep8.cols <- sub(".*_", "", rownames(vc8)[keep8])
+keep8.cols
+Zsa.df <- Zs.df[, c("times", keep8.cols)]
+
+fm8a <- asreml(accel ~ mbf(Xs) - 1, random = ~ diag(mbf(Zs)), data = mcycle,
+               mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
+                          Zs = list(key = c("times", "times"), cov = "Zsa.df")),
+               maxit = 50)
+summary(fm8a)$varcomp
+c(fm8 = fm8$loglik, fm8a = fm8a$loglik)
+
+mcycle$fit8 <- fitted(fm8a)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit3), data = mcycle,
             color = "blue") +
   geom_line(mapping = aes(x = times, y = fit8), data = mcycle,
             color = "darkgreen")
 
-fm8.pred <- predict(fm8, classify = "times",
+fm8.pred <- predict(fm8a, classify = "times",
                     levels = list(times = xx), maxit = 1)
 band.plot(fm8.pred)
 
@@ -146,7 +174,7 @@ Zdummy.x <- 1:(dim(Zs.df)[2] - 1)
 Pssp.obj <- Bspline(Zdummy.x, min(Zdummy.x), max(Zdummy.x), nknots = 3,
                     deg = 3, xname = "nbasis")
 Bl9 <- as.matrix(Pssp.obj$Bs[, -1]) * 100
-adap9 <- ownfun(adapBs, C = Bl9)   # fm7 still uses adap7
+adap9 <- ownfun(adapBs, C = Bl9)   # fm7a still uses adap7a
 nl9 <- ncol(Bl9)
 
 fm9 <- asreml(accel ~ mbf(Xs) - 1,
@@ -158,14 +186,30 @@ fm9 <- asreml(accel ~ mbf(Xs) - 1,
               maxit = 50)
 summary(fm9)$varcomp
 
-mcycle$fit9 <- fitted(fm9)
+vc9 <- summary(fm9)$varcomp
+keep9 <- vc9$bound[grepl("^mbf", rownames(vc9))] == "P"
+Bl9a <- Bl9[, keep9, drop = FALSE]
+adap9a <- ownfun(adapBs, C = Bl9a)
+nl9a <- ncol(Bl9a)
+
+fm9a <- asreml(accel ~ mbf(Xs) - 1,
+               random = ~ own(mbf(Zs), "adap9a", rep(0.1, nl9a),
+                              rep("V", nl9a), rep("P", nl9a)),
+               data = mcycle,
+               mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
+                          Zs = list(key = c("times", "times"), cov = "Zs.df")),
+               maxit = 50)
+summary(fm9a)$varcomp
+c(fm9 = fm9$loglik, fm9a = fm9a$loglik)
+
+mcycle$fit9 <- fitted(fm9a)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit8), data = mcycle,
             color = "blue") +
   geom_line(mapping = aes(x = times, y = fit9), data = mcycle,
             color = "darkgreen")
 
-fm9.pred <- predict(fm9, classify = "times",
+fm9.pred <- predict(fm9a, classify = "times",
                     levels = list(times = xx), maxit = 1)
 band.plot(fm9.pred)
 
@@ -205,23 +249,37 @@ fm11 <- asreml(accel ~ 1 + times,
                mbf = list(D = list(key = c("times", "times"),
                                    cov = "Dadap.df")), maxit = 50)
 summary(fm11)$varcomp
-c(NCSS = fm10a$loglik, adaptive = fm11$loglik)
+
+vc11 <- summary(fm11)$varcomp
+keep11 <- vc11$bound[grepl("^mbf", rownames(vc11))] == "P"
+Bl11a <- Bl11[, keep11, drop = FALSE]
+ancss11a <- ownfun(adapncss, QGobj = modifyList(qg, list(Bs = Bl11a)))
+nlama <- ncol(Bl11a)
+
+fm11a <- asreml(accel ~ 1 + times,
+                random = ~ own(mbf(D), "ancss11a", rep(0.01, nlama),
+                               rep("V", nlama), rep("P", nlama)),
+                data = mcycle,
+                mbf = list(D = list(key = c("times", "times"),
+                                    cov = "Dadap.df")), maxit = 50)
+summary(fm11a)$varcomp
+c(NCSS = fm10a$loglik, adaptive = fm11$loglik, refitted = fm11a$loglik)
 
 mcycle$fit10 <- fitted(fm10a)
-mcycle$fit11 <- fitted(fm11)
+mcycle$fit11 <- fitted(fm11a)
 base.plot +
   geom_line(mapping = aes(x = times, y = fit10), data = mcycle,
             color = "blue") +
   geom_line(mapping = aes(x = times, y = fit11), data = mcycle,
             color = "red")
 
-fm11.pred <- predict(fm11, classify = "times",
+fm11.pred <- predict(fm11a, classify = "times",
                      levels = list(times = xx), maxit = 1)
 band.plot(fm11.pred)
 
-xi.hat <- summary(fm11)$varcomp$component[1:nlam]
+xi.hat <- summary(fm11a)$varcomp$component[1:nlama]
 lambda.df <- data.frame(times = mid,
-                        lambda = as.vector(Bl11 %*% xi.hat))
+                        lambda = as.vector(Bl11a %*% xi.hat))
 ggplot(lambda.df, aes(x = times, y = lambda)) +
   geom_line() + scale_y_log10() +
   labs(x = "time (ms)", y = "smoothing parameter")
