@@ -67,7 +67,7 @@ acceleration over time changes in a non-linear fashion.
 
 Consider data $y_i$, $i=1,2,\dots,n$ with corresponding continuous
 variate $t_i$, having $p$ distinct values.  Ordering the $t_i$, we
-have $a \le t_1 \le t_2 \le \ldots \le t_n \le b$.  For the motorcycle
+have $a \le t_1 \le t_2 \le \ldots \le t_p \le b$.  For the motorcycle
 data, $n=`r nrow(mcycle)`$ with $p=`r length(unique(mcycle$times))`$
 distinct times.
 
@@ -217,7 +217,7 @@ or can be penalised.  In the latter case, a simple form of penalty is
 \end{equation}
 With this quadratic penalty, $\boldsymbol{\theta}$ can also be
 considered a random effect with variance parameter
-$\sigma_a^2 = 1/\lambda$, the inverse of the smoothing parameter.
+$\sigma_a^2 = \sigma^2/\lambda$.
 
 Derivatives of $g(\cdot)$ can be found using derivatives of B-splines.
 From @db78 and @Hernandezetal23, the $k$th derivative of $g(t)$ under
@@ -253,7 +253,7 @@ For the cubic smoothing spline [@cw79] the penalty in
 \begin{equation}
   J(g) = \int_a^b \left\lbrace g''(t) \right\rbrace^2 dt (\#eq:CJg)
 \end{equation}
-Let $h_j = t_{j+1}-t_j$ ($j=1,2,\ldots,p-1$), and let $\mathbf{Q}_s$
+Let $h_j = t_{j+1}-t_j$ ($j=1,2,\ldots,p-1$), $\mathbf{Q}_s$
 be the $p\times (p-2)$ matrix whose only non-zero elements are
 ($i=1,2,\ldots,p-2$)
 \begin{equation}
@@ -319,11 +319,6 @@ $\mathbf{B}_s \mathbf{L}_p = \mathbf{X}_s$ defined for the NCSS, and
 we can define $\mathbf{Z}_p = \mathbf{B}_s \mathbf{Q}_p$ and include
 terms in a mixed model.
 
-Extensions of the B-spline, P-spline and NCSS to include multiple
-smoothing parameters also have a mixed model formulation where the
-additional smoothing parameters define an inverse variance or
-information matrix.
-
 Lastly, @Boer23 presented an alternative formulation of P-splines.  If
 $\mathbf{B}_s$ is a matrix of B-spline basis functions of degree $p$,
 the model for $g(\cdot)$ at the observed $t_i$ is
@@ -335,9 +330,9 @@ where $\mathbf{X}$ is a matrix of columns of powers of $t$ up to power
 $d-1$ at $t_i$, $i=1,2,\ldots,n$; note that $d$ is the order of the
 difference in the standard formulation of the P-spline.
 
-On the interval $[t_1, t_n]$, define
+On the interval $[t_1, t_p]$, define
 \begin{equation}
-  t_{*j} = t_1 + (j-1) \frac{t_n-t_1}{d-1}, \qquad
+  t_{*j} = t_1 + (j-1) \frac{t_p-t_1}{d-1}, \qquad
   j=1,\ldots,d (\#eq:tstar)
 \end{equation}
 and let $\mathbf{B}_{*s}^T$ be the $d\times (r+p-1)$ matrix of
