@@ -830,35 +830,35 @@ The maximum rate is $g'(t^*)$, where $g''(t^*) = 0$.  Its prediction
 error variance follows from the delta method: at $t^*$ the location
 does not contribute, so the variance is
 $\mathbf{a}'(t^*)^T\mathbf{V}\mathbf{a}'(t^*)$.  The time $t^*$ is
-harder.  For a spline of degree $p$, $g''$ is piecewise polynomial of
-degree $p - 2$, and $t^*$ is a root of $g''$ in the interval between
-knots where it changes sign from positive to negative.  For the cubic
-splines used here $g''$ is continuous and piecewise linear: between
-successive knots $\kappa_j$ and $\kappa_{j+1}$ (here the knots of all
-the terms of the total curve) it interpolates linearly between the
-second derivatives at the knots, $\gamma_j = g''(\kappa_j)$ and
-$\gamma_{j+1}$, which are linear functions of $\boldsymbol{\theta}$, so
-that $t^* = \kappa_j + h_j\gamma_j/(\gamma_j - \gamma_{j+1})$, with
-$h_j = \kappa_{j+1} - \kappa_j$: a ratio of two linear functions of
-$\boldsymbol{\theta}$.  This is Fieller's problem, and a standard error
-from the delta method can be misleading when the denominator, which is
-proportional to the third derivative of $g$ (the curvature of the
-rate), is poorly determined.  `curvefeatures` gives the set of $t$ for
-which $H_0: g''(t) = 0$ is not rejected,
-$\{t : (\mathbf{a}''(t)^T\hat{\boldsymbol\theta})^2 \le z^2\,
-\mathbf{a}''(t)^T\mathbf{V}\mathbf{a}''(t)\}$, which can be
-asymmetric.  For a cubic spline it is Fieller's interval; for higher
-degrees, such as the quintic splines often used when derivatives are
-of interest, $t^*$ has no closed form, but the same set is a valid
-(generalised Fieller) interval, and its end points are again found
-exactly, as roots of a polynomial on each interval.  The set is the
-inverted prediction interval used for calibration by @vckw99 (section
-4.4), here for $g''$ with target value 0.  `curvecalibrate` gives it
-for any target value and derivative, for example the time at which a
-variety reaches a given ear weight or at which its rate of grain fill
-falls to a given level, with the variance of the target if it is a new
-observation.  Because $\mathbf{V}$ is the prediction error variance of
-random effects, these are prediction intervals.
+harder: it is defined only implicitly, as the solution of
+$g''(t^*) = 0$, and a delta method standard error can be misleading.
+
+The calibration argument of @vckw99 (section 4.4) gives an interval
+directly from $g''(t^*) = 0$.  For any fixed $t$,
+$\hat g''(t) = \mathbf{a}''(t)^T\hat{\boldsymbol\theta}$ is linear in
+$\hat{\boldsymbol\theta}$, so it is normal with variance
+$\mathbf{a}''(t)^T\mathbf{V}\mathbf{a}''(t)$.  At the true $t^*$ its
+mean is zero, so the set of $t$ at which $H_0: g''(t) = 0$ is not
+rejected,
+$$
+\left\{t : \hat g''(t)^2 \le \chi^2_{1;\,0.95}\;
+\mathbf{a}''(t)^T\mathbf{V}\mathbf{a}''(t)\right\},
+$$
+contains $t^*$ with probability 0.95.  This is the calibration interval
+with target value 0 for $g''$.  It holds for a spline of any type and
+degree, and on each interval between knots both sides are polynomials
+in $t$, so its end points are found exactly.  It need not be symmetric
+about $\hat t^*$, and it can extend to an end of the range when the
+curvature of the rate at its peak is poorly determined.  (For cubic
+splines $g''$ is piecewise linear, so $t^*$ is a ratio of linear
+functions of $\boldsymbol\theta$ and the interval is that of
+@Fieller54.)  `curvefeatures` gives this interval for the time of the
+maximum, and `curvecalibrate` gives it for any target value and
+derivative, for example the time at which a variety reaches a given ear
+weight or at which its rate of grain fill falls to a given level, with
+the variance of the target if it is a new observation.  Because
+$\mathbf{V}$ is the prediction error variance of random effects, these
+are prediction intervals.
 
 ```{r maxrate}
 mr <- curvefeatures(tot$coef, tb, tot$vcov, feature = "maxrate")
@@ -869,7 +869,7 @@ mr <- data.frame(rate = mr$value / 1207, rate.lwr = mr$value.lwr / 1207,
 head(round(mr[order(-mr$rate), ], 4))
 ```
 
-```{r maxrate-plot, fig.cap = "Maximum rate of grain fill of each variety (per degree day) and the time at which it occurs, with 95\\% prediction intervals for the time (Fieller) and the rate (model 5)."}
+```{r maxrate-plot, fig.cap = "Maximum rate of grain fill of each variety (per degree day) and the time at which it occurs, with 95\\% prediction intervals for the time (from $g''(t) = 0$) and the rate (model 5)."}
 ggplot(mr, aes(x = dc, y = rate)) +
   geom_errorbar(aes(xmin = dc.lwr, xmax = dc.upr), orientation = "y",
                 width = 0, alpha = 0.3) +
@@ -880,7 +880,7 @@ ggplot(mr, aes(x = dc, y = rate)) +
 ```
 
 ```{r maxrate-asym}
-## asymmetry of the Fieller intervals: upper part / lower part
+## asymmetry of the intervals for the time: upper part / lower part
 summary((mr$dc.upr - mr$dc) / (mr$dc - mr$dc.lwr))
 ```
 
@@ -893,7 +893,7 @@ intervals for the time are `r round(min(mr$dc.upr - mr$dc.lwr))` to
 
 A curve can have more than one peak, and when two are of similar
 height which is the highest can change with small changes in the
-coefficients; neither the delta method nor the Fieller interval
+coefficients; neither the delta method nor the interval above
 allows for this.  `curveextrema` lists every local maximum, and
 simulation from $N(\hat{\boldsymbol\theta}, \mathbf{V})$ gives
 quantile intervals and, in `p.mode`, the proportion of draws whose
@@ -908,7 +908,7 @@ summary(1207 * second$x)        # where the second highest peaks are
 mr.sim <- curvefeatures(tot$coef, tb, tot$vcov, feature = "maxrate",
                         method = "simulate", nsim = 1000, seed = 1)
 summary(mr.sim$p.mode)
-## simulation and Fieller limits for the time (degree days)
+## simulation and test-inversion limits for the time (degree days)
 lim.diff <- 1207 * cbind(lower = mr.sim$x.lwr - mr$dc.lwr / 1207,
                          upper = mr.sim$x.upr - mr$dc.upr / 1207)
 summary(lim.diff)
@@ -919,7 +919,7 @@ Here the second peaks are all late in grain fill
 close to zero, and in every variety at least
 `r sprintf("%.1f", 100 * min(mr.sim$p.mode))`% of the draws have their
 maximum at the fitted peak.  The simulation intervals agree with the
-Fieller intervals: half of the limits differ by less than
+intervals from $g''(t) = 0$: half of the limits differ by less than
 `r sprintf("%.1f", median(abs(lim.diff)))` degree days, and the largest
 difference is `r round(max(abs(lim.diff)))` degree days.
 

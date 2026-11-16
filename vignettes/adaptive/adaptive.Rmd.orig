@@ -57,14 +57,13 @@ penalty function is given by
   J(g) = \int_a^b \lambda(t) \left\lbrace g''(t) \right\rbrace^2
   dt (\#eq:aCJg)
 \end{equation}
-where $\lambda(t)$ is an unknown function.  The finite form of
-\@ref(eq:aCJg) when it is assumed that
+where $\lambda(t)$ is an unknown function.  When it is assumed that
 $$
   \int_{t_i}^{t_{i+1}} \lambda(t) \left\lbrace g''(t) \right\rbrace^2
   dt =  \lambda_i \int_{t_i}^{t_{i+1}}  \left\lbrace g''(t) \right\rbrace^2
   dt
 $$
-was derived in @Wangetal20 and is given by
+the finite form of \@ref(eq:aCJg) was derived in @Wangetal20 and is given by
 \begin{equation}
    J(g) = \mathbf{g}^T
  \mathbf{Q}_s \mathbf{G}_s^{-1} \mathbf{G}_s^*  \mathbf{G}_s^{-1} \mathbf{Q}_s^T
@@ -96,8 +95,8 @@ as presented by @RAetal23.
 The motorcycle data of the Basics vignette are used again.  The
 following code repeats the set-up from that vignette: the packages
 and options, the B-spline (20 knots) and P-spline objects, and the
-ordinary B-spline and P-spline fits that the adaptive fits are
-compared with.
+ordinary B-spline and P-spline fits, for comparison with the adaptive
+fits.
 
 ```{r packages, message = FALSE, warning = FALSE, results = "hide"}
 library(asreml)
@@ -163,12 +162,15 @@ found using `splinetools` functions.  Thus for B-splines the following
 code implements this structure.  Note that this requires
 `ai.sing = TRUE` in `asreml.options`, as set above.
 
-```{r ab-diag}
+```{r ab-diag, warning = 1}
 fm6 <- asreml(accel ~ 1, random = ~ diag(mbf(bs)), data = mcycle,
               mbf = list(bs = list(key = c("times", "times"),
                                    cov = "Bs20.df")), maxit = 30)
 summary(fm6)$varcomp
 ```
+
+`asreml` gives many warnings of singularities in the Average
+Information matrix for this model; only the first is shown.
 
 Some of the smoothing parameters are estimated as (effectively) zero
 and are held at the boundary (`B`).  In the analysis a singularity is

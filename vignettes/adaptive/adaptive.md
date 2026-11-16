@@ -54,14 +54,13 @@ penalty function is given by
   J(g) = \int_a^b \lambda(t) \left\lbrace g''(t) \right\rbrace^2
   dt (\#eq:aCJg)
 \end{equation}
-where $\lambda(t)$ is an unknown function.  The finite form of
-\@ref(eq:aCJg) when it is assumed that
+where $\lambda(t)$ is an unknown function.  When it is assumed that
 $$
   \int_{t_i}^{t_{i+1}} \lambda(t) \left\lbrace g''(t) \right\rbrace^2
   dt =  \lambda_i \int_{t_i}^{t_{i+1}}  \left\lbrace g''(t) \right\rbrace^2
   dt
 $$
-was derived in @Wangetal20 and is given by
+the finite form of \@ref(eq:aCJg) was derived in @Wangetal20 and is given by
 \begin{equation}
    J(g) = \mathbf{g}^T
  \mathbf{Q}_s \mathbf{G}_s^{-1} \mathbf{G}_s^*  \mathbf{G}_s^{-1} \mathbf{Q}_s^T
@@ -93,8 +92,8 @@ as presented by @RAetal23.
 The motorcycle data of the Basics vignette are used again.  The
 following code repeats the set-up from that vignette: the packages
 and options, the B-spline (20 knots) and P-spline objects, and the
-ordinary B-spline and P-spline fits that the adaptive fits are
-compared with.
+ordinary B-spline and P-spline fits, for comparison with the adaptive
+fits.
 
 
 ``` r
@@ -169,63 +168,6 @@ fm6 <- asreml(accel ~ 1, random = ~ diag(mbf(bs)), data = mcycle,
 ## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
 ## list(bs = list(key = c("times", : Warning : Singularities in the Average
 ## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : 1 singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Log-likelihood decreased to
-## -557.366; trying with reduced updates 1.23500
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : 1 singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Log-likelihood decreased to
-## -550.546; trying with reduced updates 1.25297
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
-## Warning in asreml(accel ~ 1, random = ~diag(mbf(bs)), data = mcycle, mbf =
-## list(bs = list(key = c("times", : Warning : Singularities in the Average
-## Information matrix.
 summary(fm6)$varcomp
 ##                             component    std.error   z.ratio bound %ch
 ## mbf(bs)!mbf(bs)_times.1  4.870853e+01     6.171843 7.8920553     S 0.0
@@ -252,6 +194,9 @@ summary(fm6)$varcomp
 ## mbf(bs)!mbf(bs)_times.22 3.034290e-04           NA        NA     B  NA
 ## units!R                  4.870853e+02    61.718429 7.8920553     P 0.0
 ```
+
+`asreml` gives many warnings of singularities in the Average
+Information matrix for this model; only the first is shown.
 
 Some of the smoothing parameters are estimated as (effectively) zero
 and are held at the boundary (`B`).  In the analysis a singularity is

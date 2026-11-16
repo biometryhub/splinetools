@@ -50,7 +50,7 @@ A data frame with one row per curve: \code{value} and
 \code{kink}, and if \code{vcov} is given the intervals
 \code{value.lwr}, \code{value.upr}, \code{x.lwr}, \code{x.upr} and the
 standard errors \code{se.value} and \code{se.x}.  For the delta method
-the location interval is the Fieller interval, with \code{x.open}
+the location interval is the interval above, with \code{x.open}
 (the interval reaches an end of the range); location intervals and
 standard errors are \code{NA} for extrema at an end point or corner.
 For \code{method = "simulate"} the intervals are quantiles and the
@@ -68,37 +68,28 @@ rate of change (the extrema of \eqn{g'}).  The global extremum over
 gives all the local ones.
 
 If the variance matrix of the coefficients is given, intervals and
-standard errors are found by the delta method (with a Fieller interval
-for the location) or by simulation.  Intervals are usually more useful
+standard errors are found by the delta method (with an interval for
+the location from inverting the test of \eqn{g^{(r+1)}(x) = 0}) or by
+simulation.  Intervals are usually more useful
 than standard errors here, because the uncertainty in the location is
 often asymmetric.
 
-\emph{Fieller interval for the location.}  At an interior extremum of
-\eqn{g^{(r)}}, \eqn{g^{(r+1)}(x^*) = 0}.  For each fixed \eqn{x},
-\eqn{g^{(r+1)}(x) = a^{(r+1)}(x)^T\theta} is linear in \eqn{\theta}, so
-the set of \eqn{x} at which \eqn{H_0: g^{(r+1)}(x) = 0} is not rejected,
+\emph{Interval for the location.}  At an interior extremum of
+\eqn{g^{(r)}}, \eqn{g^{(r+1)}(x^*) = 0}.  Following the calibration
+argument of Verbyla et al. (1999, section 4.4), for each fixed \eqn{x},
+\eqn{\hat g^{(r+1)}(x) = a^{(r+1)}(x)^T\hat\theta} is linear in
+\eqn{\hat\theta} and so normal, with mean zero at the true \eqn{x^*}.
+The set of \eqn{x} at which \eqn{H_0: g^{(r+1)}(x) = 0} is not rejected,
 \deqn{\{x : (a^{(r+1)}(x)^T\hat\theta)^2 \le z^2\,
   a^{(r+1)}(x)^T V a^{(r+1)}(x)\},}
-is a confidence set for \eqn{x^*}, for a spline of any degree
-\eqn{p}.  It is valid because \eqn{a^{(r+1)}(x)^T\hat\theta} is normal
-for each fixed \eqn{x}, and on each interval between knots the
-inequality is polynomial (of degree \eqn{2(p - r - 1)} in \eqn{x}), so
-its end points are found exactly.  For the maximum rate of a cubic
-spline (\eqn{p = 3}), \eqn{g''} is continuous and piecewise linear,
-interpolating the second derivatives \eqn{\gamma_j = g''(\kappa_j)} at
-the knots, which are linear in \eqn{\theta}; if \eqn{g''} changes sign
-from positive to negative between \eqn{\kappa_j} and
-\eqn{\kappa_{j+1}}, then
-\eqn{x^* = \kappa_j + h_j\gamma_j/(\gamma_j - \gamma_{j+1})} with
-\eqn{h_j = \kappa_{j+1} - \kappa_j}, a ratio of two linear functions of
-\eqn{\theta}, and within that interval the set is Fieller's interval.
-For higher degrees (for example quintic splines, often used when
-derivatives are of interest) \eqn{x^*} is a root of a polynomial with
-no closed form, and the set is a generalised Fieller interval.  It is
-the inverted prediction interval used for calibration by Verbyla et
-al. (1999, section 4.4), with target value 0 for \eqn{g^{(r+1)}};
-\code{\link{curvecalibrate}} gives it for any target value and
-derivative.
+is therefore a confidence set for \eqn{x^*}, for a spline of any type
+and degree \eqn{p}.  On each interval between knots the inequality is
+polynomial (of degree \eqn{2(p - r - 1)} in \eqn{x}), so its end points
+are found exactly.  It is the calibration interval with target value 0
+for \eqn{g^{(r+1)}}; \code{\link{curvecalibrate}} gives it for any
+target value and derivative.  (For the maximum rate of a cubic spline,
+\eqn{g''} is piecewise linear, \eqn{x^*} is a ratio of two linear
+functions of \eqn{\theta}, and the set is Fieller's interval.)
 The interval can be asymmetric about \eqn{x^*}, and can reach an end of
 the range (\code{x.open}).  The whole set also contains neighbourhoods
 of the other turning points of \eqn{g^{(r)}} (where \eqn{g^{(r+1)}} is

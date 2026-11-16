@@ -375,7 +375,7 @@ ggplot(mr, aes(x = dc, y = rate)) +
   labs(x = "time of maximum rate (degree days)",
        y = "maximum rate of grain fill (per degree day)")
 
-## asymmetry of the Fieller intervals: upper part / lower part
+## asymmetry of the intervals for the time: upper part / lower part
 summary((mr$dc.upr - mr$dc) / (mr$dc - mr$dc.lwr))
 
 ex <- curveextrema(tot$coef, tb, deriv = 1)
@@ -386,7 +386,7 @@ summary(1207 * second$x)        # where the second highest peaks are
 mr.sim <- curvefeatures(tot$coef, tb, tot$vcov, feature = "maxrate",
                         method = "simulate", nsim = 1000, seed = 1)
 summary(mr.sim$p.mode)
-## simulation and Fieller limits for the time (degree days)
+## simulation and test-inversion limits for the time (degree days)
 lim.diff <- 1207 * cbind(lower = mr.sim$x.lwr - mr$dc.lwr / 1207,
                          upper = mr.sim$x.upr - mr$dc.upr / 1207)
 summary(lim.diff)
