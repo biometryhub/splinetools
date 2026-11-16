@@ -40,6 +40,9 @@
 ## Removed
 
 * `ncssmax()` and `Bsplmax()`, which did not work; use `curvefeatures()`.
+* The MET beta models for functional data analysis (`betadiag()`,
+  `betacorgh()`, `betacorgv()`, `betafa()`) are held back for a later
+  release with the functional data analysis vignette.
 
 ## Vignettes
 

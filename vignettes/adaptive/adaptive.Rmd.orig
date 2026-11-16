@@ -246,7 +246,7 @@ must be created at the top level of the session (the global
 environment), where `asreml` looks for it, and it must still exist
 when `predict` or `update` is used on the fit.  The other variance
 functions in `splinetools` that need extra arguments (`adapncss`,
-`varhet`, `boerPspl` and the `beta` functions) are used with `ownfun`
+`varhet` and `boerPspl`) are used with `ownfun`
 in the same way.
 
 Alternatively, the default value of the `C` argument of `adapBs` is an

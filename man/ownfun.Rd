@@ -23,12 +23,11 @@ Bind extra arguments to a variance function for \code{own}
 \details{
 The variance model functions in \code{splinetools} that are used with
 \code{own} in \code{asreml} (\code{adapBs}, \code{adapncss},
-\code{varhet}, \code{boerPspl}, \code{betadiag}, \code{betacorgh},
-\code{betacorgv}, \code{betafa}) need more than the two arguments
+\code{varhet}, \code{boerPspl}) need more than the two arguments
 (\code{order}, \code{kappa}) that \code{asreml} passes.  By default
 these extra arguments are taken from objects with fixed names
-(\code{Bs}, \code{myQG}, \code{Bs.vh}, \code{Penalty}, \code{mynsites},
-\code{n.fac}), which must be overwritten between models.
+(\code{Bs}, \code{myQG}, \code{Bs.vh}, \code{Penalty}), which must be
+overwritten between models.
 
 \code{ownfun} instead returns a function of \code{(order, kappa)} with
 the extra arguments stored inside it.  Each model can then have its own
