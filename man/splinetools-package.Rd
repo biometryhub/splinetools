@@ -6,7 +6,15 @@
 \alias{splinetools-package}
 \title{splinetools: A Set of Tools for Spline Models in 'asreml'}
 \description{
-The splinetools package has construction functions for various types of splines. These include B-splines, P-splines, Natural Cubic Smoothing Splines and adaptive versions of these types of splines. In addition various variance matrix constructors for use with the own facility in asreml-R are provided. Functions are provided for functional data analysis that can be used in conjunction with asreml-R.
+The splinetools package has construction functions for various types of splines. These include B-splines, P-splines, Natural Cubic Smoothing Splines and adaptive versions of these types of splines. In addition various variance matrix constructors for use with the own facility in asreml-R are provided. Functions are provided for functional data analysis that can be used in conjunction with asreml-R. Fitted curves can be summarised exactly, with intervals: values and derivatives on any grid, areas, maxima, maximum rates and their timing, and calibration.
+}
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://github.com/biometryhub/splinetools}
+  \item Report bugs at \url{https://github.com/biometryhub/splinetools/issues}
+}
+
 }
 \author{
 \strong{Maintainer}: Ari Verbyla \email{arunas.verbyla@adelaide.edu.au} (\href{https://orcid.org/0000-0002-6935-454X}{ORCID})

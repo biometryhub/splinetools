@@ -1,44 +1,67 @@
-##  reduced rank P-spline random regression variance matrix
+##  P-spline random regression variance matrix with a single linear component
 ##
-##' reduced rank P-spline random regression variance matrix
+##' P-spline random regression variance matrix with a single linear component
 ##'
-##' This function provides the variance matrix and derivatives for
-##' a random regression P-spline where the linear components require a
-##' single variance.
+##' This function provides the variance matrix and its derivatives for a
+##' random regression P-spline in which only one of the linear components
+##' (the intercept or the slope) is random, for use with \code{own} in
+##' \code{asreml}.  It is needed when the variance of the intercept or of
+##' the slope is estimated as zero in an initial fit (for example with
+##' \code{\link{r2spline}}), so that the two linear components cannot both
+##' be kept.  The basis for each level of the factor then has
+##' \code{order} columns: the retained linear component (\eqn{1} or
+##' \eqn{t}) first, then the \eqn{m = } \code{order - 1} columns of the
+##' P-spline \eqn{Z} matrix.
 ##'
-##' @title Reduced rank P-spline random regression variance matrix
-##' @param order the size of the full matrix of basis functions.
-##' @param kappa the vector of parameters for the variance matrix.
-##' These are in the order of the conditional
-##' regression parameters, the variance, and the smoothing parameter.
-##' @return a list with the variance matrix, \code{G}, and derivatives of
-##' \code{G} with respect to the parameters.
+##' The coefficients are \eqn{(a_l, \mathbf{a}_s^T)^T}, with
+##' \eqn{a_l \sim N(0, \sigma^2_l)} and, as in \code{\link{r2spline}}, the
+##' spline coefficients modelled by their regression on the linear
+##' component, \eqn{\mathbf{a}_s = \boldsymbol{\beta} a_l + \mathbf{e}},
+##' \eqn{\mathbf{e} \sim N(\mathbf{0}, \sigma^2_s\mathbf{I}_m)}.  Hence
+##' \deqn{\mathbf{G} = \left[\begin{array}{cc} \sigma^2_l &
+##'   \sigma^2_l\boldsymbol{\beta}^T \\ \sigma^2_l\boldsymbol{\beta} &
+##'   \sigma^2_l\boldsymbol{\beta}\boldsymbol{\beta}^T +
+##'   \sigma^2_s\mathbf{I}_m \end{array}\right],}
+##' which is positive definite when \eqn{\sigma^2_l > 0} and
+##' \eqn{\sigma^2_s > 0}.
+##'
+##' @title P-spline random regression variance matrix, one linear component
+##' @param order the number of basis functions for each level: one linear
+##' component plus the \eqn{m} spline columns.
+##' @param kappa the vector of \code{order + 1} parameters: the \eqn{m =}
+##' \code{order - 1} regression parameters \eqn{\boldsymbol\beta}, the
+##' variance \eqn{\sigma^2_l} of the linear component, and the spline
+##' variance \eqn{\sigma^2_s}.
+##' @return a list with the variance matrix, \code{G}, and the derivatives
+##' of \code{G} with respect to the parameters, in the order of
+##' \code{kappa}.
 ##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
+##' @seealso \code{\link{r2spline}}, \code{\link{r4spline}}
+##' @examples
+##' G <- r1spline(4, c(0.5, -0.2, 0.1, 2, 0.3))
+##' G[[1]]
 ##' @export
 ##'
 r1spline <- function(order, kappa) {
-    order1 <- order-1
-    Lub  <- var.cond <- diag(order1)
-    beta <- matrix(kappa[2:(order1-1)], ncol=1)
-    Lub[2:(order1-1), 1] <- beta
-    sigrr <- kappa[order1]
-    var.cond <- diag(c(sigrr, rep(kappa[order+1], order-2)))
-    G <- Lub %*% var.cond %*% t(Lub) ## + 0.001*diag(order)
-    dG <- vector("list", length=order)
-    kk <- 1
-####################  beta
-    for (ii in 1:(order-2)) {
-        kk <- kk+1
-        eii <- matrix(0, order-2, 1)
-        eii[ii, 1] <- 1
-        tmp.2 <- eii %*% t(beta)
-        dG[[kk]] <- sigrr * rbind(cbind(0, t(eii)), cbind(eii, tmp.2 + t(tmp.2)))
+    m <- order - 1
+    if (m < 1) stop("order must be at least 2.\n")
+    if (length(kappa) != order + 1)
+        stop("kappa must have order + 1 = ", order + 1, " elements.\n")
+    beta <- kappa[seq_len(m)]
+    sigl <- kappa[order]
+    sigs <- kappa[order + 1]
+    v <- c(1, beta)                       # G = sigl v v' + sigs diag(0, I_m)
+    S <- diag(c(0, rep(1, m)), order)
+    G <- sigl * tcrossprod(v) + sigs * S
+    dG <- vector("list", order + 1)
+    ## beta_i: sigl (e v' + v e'), e the unit vector for beta_i
+    for (ii in seq_len(m)) {
+        e <- numeric(order)
+        e[ii + 1] <- 1
+        dG[[ii]] <- sigl * (tcrossprod(e, v) + tcrossprod(v, e))
     }
-###################  sigrr
-    kk <- kk+1
-    dG[[kk]] <- rbind(cbind(1, beta), cbind(t(beta), diag(order-2)))
-##################   lambda
-    kk <- kk+1
-    dG[[kk]] <- diag(c(0,0, rep(1, order-2)))
+    ## sigma^2_l and sigma^2_s
+    dG[[order]] <- tcrossprod(v)
+    dG[[order + 1]] <- S
     c(list(G), dG)
 }

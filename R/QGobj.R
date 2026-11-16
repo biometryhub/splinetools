@@ -5,8 +5,9 @@
 ##' Combines the \code{\link{QG}} matrices for the knots \code{ti} with
 ##' the fitted values of a natural cubic smoothing spline (NCSS) at those
 ##' knots, and the second derivatives of the spline at the knots that they
-##' imply.  The result is used by \code{\link{area.ncss}} (and by
-##' \code{\link{ncssmax}}).
+##' imply.  The result is used by \code{\link{area.ncss}}; for maxima,
+##' rates and their locations use \code{\link{curvefeatures}} with
+##' \code{splinebasis(QG(ti))}.
 ##'
 ##' @title A NCSS object
 ##' @param ti a vector of values that form the knots of the NCSS
