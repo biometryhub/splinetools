@@ -67,9 +67,10 @@ tstart <- function(sv, indep, slope) {
   gam$Value[gam$Constraint == "B"] <- 0.1
   gam$Constraint[gam$Constraint == "B"] <- "P"
   vc <- summary(indep)$varcomp
+  v0 <- function(term) if (vc[term, "bound"] == "B") 0.1 else vc[term, "component"]
   str.name <- paste0("Gen+Gen:", slope, "!corh(2)_")
-  gam$Value[gam$Component == paste0(str.name, 1)] <- vc["Gen", "component"]
-  gam$Value[gam$Component == paste0(str.name, 2)] <- vc[paste0("Gen:", slope), "component"]
+  gam$Value[gam$Component == paste0(str.name, 1)] <- v0("Gen")
+  gam$Value[gam$Component == paste0(str.name, 2)] <- v0(paste0("Gen:", slope))
   gam
 }
 
@@ -115,6 +116,10 @@ Asp <- rrbasis(Ps.obj)
 head(Asp, 3)
 
 vc <- summary(fmt)$varcomp
+if (any(vc[c("Gen+Gen:ds!corh(2)_1", "Gen+Gen:ds!corh(2)_2"), "bound"] == "B"))
+  stop("the intercept or slope variance is on its boundary, so their ",
+       "correlation is not estimable: use the reduced rank form (rrspline ",
+       "with q + 1 parameters) or r1spline without that column")
 r <- vc["Gen+Gen:ds!corh(2)!cor", "component"]
 v1 <- vc["Gen+Gen:ds!corh(2)_1", "component"]
 v2 <- vc["Gen+Gen:ds!corh(2)_2", "component"]
@@ -170,9 +175,13 @@ vcs[grep("^Gen", rownames(vcs)), c("component", "bound")]
 rc <- vcs["Gen+Gen:dsm!corh(2)!cor", "component"]
 v1 <- vcs["Gen+Gen:dsm!corh(2)_1", "component"]
 v2 <- vcs["Gen+Gen:dsm!corh(2)_2", "component"]
-k <- sign(rc) * sqrt(v1 / v2) - mean(grainfill$ds)   # k for uncentred time
-init.cs <- c(k, rep(0.001, 9), v2, vcs["Gen:mbf(cs)", "component"])
-round(init.cs[c(1, 11, 12)], 4)
+bnd <- vcs[c("Gen+Gen:dsm!corh(2)_1", "Gen+Gen:dsm!corh(2)_2"), "bound"]
+if (bnd[2] == "B") stop("the slope variance is on its boundary: use r1spline ",
+                        "on the basis without the slope column")
+kc <- if (bnd[1] == "B") 0 else sign(rc) * sqrt(v1 / v2)  # centred time
+k <- kc - mean(grainfill$ds)                              # uncentred time
+init.cs <- c(sqrt(v2) * c(k, 1, rep(0.001, 9)), vcs["Gen:mbf(cs)", "component"])
+round(init.cs[c(1, 2, 12)], 4)
 
 ## the basis [1, t, Zs(t)] for the NCSS
 Cspl <- cbind.data.frame(ds = Cs$ds, 1, Cs$ds, as.matrix(Cs[, -1]))
@@ -180,8 +189,8 @@ names(Cspl) <- c("ds", paste("ds", 1:11, sep = "."))
 
 fmncss <- asreml(gf ~ 1 + ds,
                  random = ~ mbf(ns) + Gen:own(mbf(cs), "rrspline", init.cs,
-                                    type = c(rep("C", 10), rep("V", 2)),
-                                    con = c(rep("U", 10), rep("P", 2))) +
+                                    type = c(rep("C", 11), "V"),
+                                    con = c(rep("U", 11), "P")) +
                    Gen:dfac + at(dfac):Rep + at(dfac):Range +
                    Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
                    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +

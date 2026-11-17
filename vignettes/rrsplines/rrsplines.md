@@ -206,11 +206,30 @@ $l_{21}$, $d_1$, $d_2$ and $\lambda^{-1}$: 16 parameters.
 
 If the intercepts and slopes are perfectly correlated, $\tau_{0i} =
 k\tau_{1i}$ and $\mathbf{G}_{rr} = g_{11}\mathbf{k}_b\mathbf{k}_b^T$ with
-$\mathbf{k}_b = (k, 1)^T$ has rank 1.  `rrspline` then uses a reduced
-rank form, with parameters $k$, the regressions of $\mathbf{u}_{si}$ on
-the slope, $g_{11}$ and $\lambda^{-1}$.  It chooses the form from the
-number of parameters: $2q$ for full rank, $q + 1$ for reduced rank,
-where $q$ is the number of basis functions.
+$\mathbf{k}_b = (k, 1)^T$ has rank 1.  One common component then drives
+the intercept, slope and spline coefficients, and with
+$\boldsymbol\sigma_{1s}$ the covariances of the slopes with
+$\mathbf{u}_{si}$,
+\[
+  \mathbf{G}_g = \boldsymbol\ell\boldsymbol\ell^T + \lambda^{-1}
+  \mathrm{diag}(0, 0, \mathbf{I}), \qquad \boldsymbol\ell = (k g_{11}^{1/2},
+  g_{11}^{1/2}, \boldsymbol\sigma_{1s}^T/g_{11}^{1/2})^T.
+\]
+`rrspline` uses this reduced rank form with free loadings
+$\boldsymbol\ell$, so that a zero intercept variance ($\ell_0 = 0$) or a
+zero slope variance ($\ell_1 = 0$) are ordinary values.  It chooses the
+form from the number of parameters: $2q$ for full rank, $q + 1$ for
+reduced rank, where $q$ is the number of basis functions.  The reduced
+rank matrix is singular, and `asreml` needs a positive definite one, so
+a small ridge proportional to $\ell_0^2 + \ell_1^2$ is added to the
+intercept and slope block (see `?r4spline`).  If one linear term has no
+variety variance at all, `r1spline` fits the model exactly, without the
+ridge, on the basis with that column removed.
+
+A variance estimated on its boundary (`bound` = `"B"` in the `asreml`
+summary) makes the correlation between intercepts and slopes meaningless,
+although a value is still reported.  The starting values below check for
+this before using the correlation.
 
 # Fitting the models
 
@@ -278,9 +297,9 @@ fmm <- asreml(gf ~ 1 + dsm,
 The intercepts and slopes are correlated, using a `str` term with a
 `corh(2)` structure.  Good starting values help: they are formed with
 `start.values = TRUE`, the variances of the intercepts and slopes are
-set to the estimates from models 1 and 2, and parameters at the
-boundary are freed.  The small function `tstart` does this for either
-time scale.
+set to the estimates from models 1 and 2 (or 0.1 if an estimate is on
+its boundary), and parameters at the boundary are freed.  The small
+function `tstart` does this for either time scale.
 
 
 ``` r
@@ -289,9 +308,10 @@ tstart <- function(sv, indep, slope) {
   gam$Value[gam$Constraint == "B"] <- 0.1
   gam$Constraint[gam$Constraint == "B"] <- "P"
   vc <- summary(indep)$varcomp
+  v0 <- function(term) if (vc[term, "bound"] == "B") 0.1 else vc[term, "component"]
   str.name <- paste0("Gen+Gen:", slope, "!corh(2)_")
-  gam$Value[gam$Component == paste0(str.name, 1)] <- vc["Gen", "component"]
-  gam$Value[gam$Component == paste0(str.name, 2)] <- vc[paste0("Gen:", slope), "component"]
+  gam$Value[gam$Component == paste0(str.name, 1)] <- v0("Gen")
+  gam$Value[gam$Component == paste0(str.name, 2)] <- v0(paste0("Gen:", slope))
   gam
 }
 ```
@@ -348,7 +368,9 @@ model 3: if the variances of the intercepts and slopes are $v_1$ and
 $v_2$ with correlation $r$, then $l_{21} = r\sqrt{v_1 v_2}/v_1$,
 $d_1 = v_1$ and $d_2 = v_2 - l_{21}^2 v_1$, and $\lambda^{-1}$ starts at
 the `Gen:mbf(zs)` variance.  The regression coefficients start near
-zero.
+zero.  If $v_1$ or $v_2$ is on its boundary, $r$ means nothing and
+$l_{21}$ cannot be formed; the full rank model is then the wrong choice,
+and the check stops with a pointer to the alternatives.
 
 
 ``` r
@@ -364,6 +386,10 @@ head(Asp, 3)
 ## 3 0.01338423 0.01808893
 
 vc <- summary(fmt)$varcomp
+if (any(vc[c("Gen+Gen:ds!corh(2)_1", "Gen+Gen:ds!corh(2)_2"), "bound"] == "B"))
+  stop("the intercept or slope variance is on its boundary, so their ",
+       "correlation is not estimable: use the reduced rank form (rrspline ",
+       "with q + 1 parameters) or r1spline without that column")
 r <- vc["Gen+Gen:ds!corh(2)!cor", "component"]
 v1 <- vc["Gen+Gen:ds!corh(2)_1", "component"]
 v2 <- vc["Gen+Gen:ds!corh(2)_2", "component"]
@@ -414,9 +440,13 @@ boundary, so the reduced rank form is used.  On the centred scale the
 intercepts are $k_c\tau_{1i}$ with $k_c = \pm\sqrt{v_1/v_2}$ (the sign of
 the correlation).  The basis for model 6 uses uncentred time, and since
 $k_c\tau_{1i} + \tau_{1i}(t - \bar{t}) = (k_c - \bar{t})\tau_{1i} +
-\tau_{1i}t$, $k$ is started at $k_c - \bar{t}$.  $g_{11}$ starts at $v_2$
-and $\lambda^{-1}$ at the `Gen:mbf(cs)` variance.  With $q = 11$ basis
-functions, `rrspline` is given $q + 1 = 12$ parameters.
+\tau_{1i}t$, $k$ is started at $k_c - \bar{t}$.  With $g_{11}$ started at
+$v_2$ and $\boldsymbol\sigma_{1s}$ near zero, the loadings start at
+$\boldsymbol\ell = v_2^{1/2}(k, 1, 0.001, \ldots)$, and $\lambda^{-1}$ at
+the `Gen:mbf(cs)` variance.  With $q = 11$ basis functions, `rrspline` is
+given $q + 1 = 12$ parameters: 11 loadings and $\lambda^{-1}$.  The
+correlation is only used if neither variance is on its boundary; if the
+intercept variance were, $k = 0$ (an ordinary value of the loadings).
 
 
 ``` r
@@ -447,10 +477,14 @@ vcs[grep("^Gen", rownames(vcs)), c("component", "bound")]
 rc <- vcs["Gen+Gen:dsm!corh(2)!cor", "component"]
 v1 <- vcs["Gen+Gen:dsm!corh(2)_1", "component"]
 v2 <- vcs["Gen+Gen:dsm!corh(2)_2", "component"]
-k <- sign(rc) * sqrt(v1 / v2) - mean(grainfill$ds)   # k for uncentred time
-init.cs <- c(k, rep(0.001, 9), v2, vcs["Gen:mbf(cs)", "component"])
-round(init.cs[c(1, 11, 12)], 4)
-## [1] 0.2715 5.9967 0.0973
+bnd <- vcs[c("Gen+Gen:dsm!corh(2)_1", "Gen+Gen:dsm!corh(2)_2"), "bound"]
+if (bnd[2] == "B") stop("the slope variance is on its boundary: use r1spline ",
+                        "on the basis without the slope column")
+kc <- if (bnd[1] == "B") 0 else sign(rc) * sqrt(v1 / v2)  # centred time
+k <- kc - mean(grainfill$ds)                              # uncentred time
+init.cs <- c(sqrt(v2) * c(k, 1, rep(0.001, 9)), vcs["Gen:mbf(cs)", "component"])
+round(init.cs[c(1, 2, 12)], 4)
+## [1] 0.6649 2.4488 0.0973
 
 ## the basis [1, t, Zs(t)] for the NCSS
 Cspl <- cbind.data.frame(ds = Cs$ds, 1, Cs$ds, as.matrix(Cs[, -1]))
@@ -461,8 +495,8 @@ names(Cspl) <- c("ds", paste("ds", 1:11, sep = "."))
 ``` r
 fmncss <- asreml(gf ~ 1 + ds,
                  random = ~ mbf(ns) + Gen:own(mbf(cs), "rrspline", init.cs,
-                                    type = c(rep("C", 10), rep("V", 2)),
-                                    con = c(rep("U", 10), rep("P", 2))) +
+                                    type = c(rep("C", 11), "V"),
+                                    con = c(rep("U", 11), "P")) +
                    Gen:dfac + at(dfac):Rep + at(dfac):Range +
                    Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
                    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
@@ -498,7 +532,7 @@ ic
 ## 3    fmt  -1498.787   -1497.604 2 17 26 3033.209 3138.124
 ## 4   fmtm  -1498.888   -1497.705 2 17 26 3033.410 3138.325
 ## 5   fmtb  -1397.584   -1396.344 2 30 25 2856.688 3033.388
-## 6 fmncss  -1488.257   -1489.899 2 25 26 3033.797 3182.888
+## 6 fmncss  -1488.251   -1489.894 2 25 26 3033.787 3182.877
 ```
 
 Models 1 and 2 differ only in the origin of time, yet their REML
@@ -1174,7 +1208,7 @@ tot6 <- sweep(curvevalues(ghat, QG(myds), xf), 2, trend6, "+")
 A6 <- tb6$fun(xf)
 theta6 <- tot6 %*% t(solve(crossprod(A6), t(A6)))
 max(abs(theta6 %*% t(A6) - tot6))    # the total curves are in the span
-## [1] 5.937917e-10
+## [1] 7.212764e-10
 mr.other$fmncss <- curvefeatures(theta6, tb6, feature = "maxrate")[gens, ]
 
 mr.cor <- rbind(
@@ -1182,7 +1216,7 @@ mr.cor <- rbind(
   rate = sapply(mr.other, function(f) cor(f$value / 1207, mr[gens, "rate"])))
 round(mr.cor, 3)
 ##         fm   fmt fmncss
-## time 0.913 0.903  0.281
+## time 0.913 0.903  0.280
 ## rate 0.952 0.960  0.964
 ```
 
@@ -1216,7 +1250,7 @@ c(model5 = peak5, model6 = peak6)
 ## 567.2900 564.2725
 summary(1207 * mr.other$fmncss$x)    # model 6 times of maximum rate
 ##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-##   546.6   560.8   563.4   562.7   565.4   571.1
+##   546.5   560.7   563.4   562.7   565.4   571.1
 ```
 
 The mean rate of grain fill peaks at about 567 degree days
