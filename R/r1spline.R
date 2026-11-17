@@ -11,34 +11,54 @@
 ##' be kept.  The basis for each level of the factor then has
 ##' \code{order} columns: the retained linear component (\eqn{1} or
 ##' \eqn{t}) first, then the \eqn{m = } \code{order - 1} columns of the
-##' P-spline \eqn{Z} matrix.
+##' P-spline \eqn{Z} matrix, for example \code{rrbasis(Ps.obj)[, -2]} to
+##' drop the intercept column (the first column of \code{rrbasis} is the
+##' key).
 ##'
-##' The coefficients are \eqn{(a_l, \mathbf{a}_s^T)^T}, with
-##' \eqn{a_l \sim N(0, \sigma^2_l)} and, as in \code{\link{r2spline}}, the
-##' spline coefficients modelled by their regression on the linear
-##' component, \eqn{\mathbf{a}_s = \boldsymbol{\beta} a_l + \mathbf{e}},
-##' \eqn{\mathbf{e} \sim N(\mathbf{0}, \sigma^2_s\mathbf{I}_m)}.  Hence
-##' \deqn{\mathbf{G} = \left[\begin{array}{cc} \sigma^2_l &
-##'   \sigma^2_l\boldsymbol{\beta}^T \\ \sigma^2_l\boldsymbol{\beta} &
-##'   \sigma^2_l\boldsymbol{\beta}\boldsymbol{\beta}^T +
-##'   \sigma^2_s\mathbf{I}_m \end{array}\right],}
-##' which is positive definite when \eqn{\sigma^2_l > 0} and
-##' \eqn{\sigma^2_s > 0}.
+##' The coefficients are \eqn{(a_l, \mathbf{a}_s^T)^T} with a single
+##' common component and independent spline deviations,
+##' \deqn{a_l = \lambda_0 f, \quad \mathbf{a}_s = \boldsymbol{\lambda}_s f +
+##'   \mathbf{e}, \quad f \sim N(0, 1), \quad \mathbf{e} \sim
+##'   N(\mathbf{0}, \sigma^2_s\mathbf{I}_m),}
+##' so that, with \eqn{\boldsymbol\lambda = (\lambda_0,
+##' \boldsymbol\lambda_s^T)^T},
+##' \deqn{\mathbf{G} = \boldsymbol\lambda\boldsymbol\lambda^T +
+##'   \sigma^2_s \left[\begin{array}{cc} 0 & \mathbf{0}^T \ \mathbf{0} &
+##'   \mathbf{I}_m \end{array}\right].}
+##' This is the model in which the spline coefficients are regressed on the
+##' linear component, \eqn{\mathbf{a}_s = \boldsymbol\beta a_l +
+##' \mathbf{e}} with \eqn{\mathrm{var}(a_l) = \sigma^2_l}, written with free
+##' loadings: \eqn{\lambda_0 = \sigma_l} and \eqn{\boldsymbol\lambda_s =
+##' \sigma_l\boldsymbol\beta}.  The loadings form has no singularity when
+##' the common component hardly involves the linear term
+##' (\eqn{\lambda_0 \to 0}), where \eqn{\sigma^2_l \to 0} and
+##' \eqn{\boldsymbol\beta} diverges.  The sign of \eqn{\boldsymbol\lambda}
+##' is not identified (\eqn{\boldsymbol\lambda} and
+##' \eqn{-\boldsymbol\lambda} give the same \eqn{\mathbf{G}}); report it
+##' with, say, \eqn{\lambda_0 \ge 0}.  \eqn{\mathbf{G}} is positive definite
+##' when \eqn{\lambda_0 \ne 0} and \eqn{\sigma^2_s > 0}.
+##'
+##' In \code{own}, the loadings are of type \code{"C"} with constraint
+##' \code{"U"} and \eqn{\sigma^2_s} of type \code{"V"} with constraint
+##' \code{"P"}.  Start the loadings away from zero, for example at
+##' \eqn{\sigma_l (1, \hat{\boldsymbol\beta}^T)}, with \eqn{\sigma^2_l} the
+##' variance of the retained linear term and \eqn{\hat{\boldsymbol\beta}}
+##' from regressing predicted spline coefficients on it in an initial fit.
 ##'
 ##' @title P-spline random regression variance matrix, one linear component
 ##' @param order the number of basis functions for each level: one linear
 ##' component plus the \eqn{m} spline columns.
-##' @param kappa the vector of \code{order + 1} parameters: the \eqn{m =}
-##' \code{order - 1} regression parameters \eqn{\boldsymbol\beta}, the
-##' variance \eqn{\sigma^2_l} of the linear component, and the spline
-##' variance \eqn{\sigma^2_s}.
+##' @param kappa the vector of \code{order + 1} parameters: the loadings
+##' \eqn{\boldsymbol\lambda} (\code{order} of them, the linear component
+##' first) and the spline variance \eqn{\sigma^2_s}.
 ##' @return a list with the variance matrix, \code{G}, and the derivatives
 ##' of \code{G} with respect to the parameters, in the order of
 ##' \code{kappa}.
 ##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
-##' @seealso \code{\link{r2spline}}, \code{\link{r4spline}}
+##' @seealso \code{\link{r2spline}}, \code{\link{r4spline}},
+##' \code{\link{rrbasis}}
 ##' @examples
-##' G <- r1spline(4, c(0.5, -0.2, 0.1, 2, 0.3))
+##' G <- r1spline(4, c(1.2, 0.5, -0.2, 0.1, 0.3))
 ##' G[[1]]
 ##' @export
 ##'
@@ -47,21 +67,14 @@ r1spline <- function(order, kappa) {
     if (m < 1) stop("order must be at least 2.\n")
     if (length(kappa) != order + 1)
         stop("kappa must have order + 1 = ", order + 1, " elements.\n")
-    beta <- kappa[seq_len(m)]
-    sigl <- kappa[order]
-    sigs <- kappa[order + 1]
-    v <- c(1, beta)                       # G = sigl v v' + sigs diag(0, I_m)
+    lam <- kappa[seq_len(order)]
     S <- diag(c(0, rep(1, m)), order)
-    G <- sigl * tcrossprod(v) + sigs * S
-    dG <- vector("list", order + 1)
-    ## beta_i: sigl (e v' + v e'), e the unit vector for beta_i
-    for (ii in seq_len(m)) {
+    G <- tcrossprod(lam) + kappa[order + 1] * S
+    ## lambda_i: e lambda' + lambda e', e the unit vector for lambda_i
+    dG <- lapply(seq_len(order), function(i) {
         e <- numeric(order)
-        e[ii + 1] <- 1
-        dG[[ii]] <- sigl * (tcrossprod(e, v) + tcrossprod(v, e))
-    }
-    ## sigma^2_l and sigma^2_s
-    dG[[order]] <- tcrossprod(v)
-    dG[[order + 1]] <- S
-    c(list(G), dG)
+        e[i] <- 1
+        tcrossprod(e, lam) + tcrossprod(lam, e)
+    })
+    c(list(G), dG, list(S))
 }

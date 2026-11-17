@@ -10,10 +10,9 @@ r1spline(order, kappa)
 \item{order}{the number of basis functions for each level: one linear
 component plus the \eqn{m} spline columns.}
 
-\item{kappa}{the vector of \code{order + 1} parameters: the \eqn{m =}
-\code{order - 1} regression parameters \eqn{\boldsymbol\beta}, the
-variance \eqn{\sigma^2_l} of the linear component, and the spline
-variance \eqn{\sigma^2_s}.}
+\item{kappa}{the vector of \code{order + 1} parameters: the loadings
+\eqn{\boldsymbol\lambda} (\code{order} of them, the linear component
+first) and the spline variance \eqn{\sigma^2_s}.}
 }
 \value{
 a list with the variance matrix, \code{G}, and the derivatives
@@ -33,26 +32,47 @@ the slope is estimated as zero in an initial fit (for example with
 be kept.  The basis for each level of the factor then has
 \code{order} columns: the retained linear component (\eqn{1} or
 \eqn{t}) first, then the \eqn{m = } \code{order - 1} columns of the
-P-spline \eqn{Z} matrix.
+P-spline \eqn{Z} matrix, for example \code{rrbasis(Ps.obj)[, -2]} to
+drop the intercept column (the first column of \code{rrbasis} is the
+key).
 
-The coefficients are \eqn{(a_l, \mathbf{a}_s^T)^T}, with
-\eqn{a_l \sim N(0, \sigma^2_l)} and, as in \code{\link{r2spline}}, the
-spline coefficients modelled by their regression on the linear
-component, \eqn{\mathbf{a}_s = \boldsymbol{\beta} a_l + \mathbf{e}},
-\eqn{\mathbf{e} \sim N(\mathbf{0}, \sigma^2_s\mathbf{I}_m)}.  Hence
-\deqn{\mathbf{G} = \left[\begin{array}{cc} \sigma^2_l &
-  \sigma^2_l\boldsymbol{\beta}^T \\ \sigma^2_l\boldsymbol{\beta} &
-  \sigma^2_l\boldsymbol{\beta}\boldsymbol{\beta}^T +
-  \sigma^2_s\mathbf{I}_m \end{array}\right],}
-which is positive definite when \eqn{\sigma^2_l > 0} and
-\eqn{\sigma^2_s > 0}.
+The coefficients are \eqn{(a_l, \mathbf{a}_s^T)^T} with a single
+common component and independent spline deviations,
+\deqn{a_l = \lambda_0 f, \quad \mathbf{a}_s = \boldsymbol{\lambda}_s f +
+  \mathbf{e}, \quad f \sim N(0, 1), \quad \mathbf{e} \sim
+  N(\mathbf{0}, \sigma^2_s\mathbf{I}_m),}
+so that, with \eqn{\boldsymbol\lambda = (\lambda_0,
+\boldsymbol\lambda_s^T)^T},
+\deqn{\mathbf{G} = \boldsymbol\lambda\boldsymbol\lambda^T +
+  \sigma^2_s \left[\begin{array}{cc} 0 & \mathbf{0}^T \ \mathbf{0} &
+  \mathbf{I}_m \end{array}\right].}
+This is the model in which the spline coefficients are regressed on the
+linear component, \eqn{\mathbf{a}_s = \boldsymbol\beta a_l +
+\mathbf{e}} with \eqn{\mathrm{var}(a_l) = \sigma^2_l}, written with free
+loadings: \eqn{\lambda_0 = \sigma_l} and \eqn{\boldsymbol\lambda_s =
+\sigma_l\boldsymbol\beta}.  The loadings form has no singularity when
+the common component hardly involves the linear term
+(\eqn{\lambda_0 \to 0}), where \eqn{\sigma^2_l \to 0} and
+\eqn{\boldsymbol\beta} diverges.  The sign of \eqn{\boldsymbol\lambda}
+is not identified (\eqn{\boldsymbol\lambda} and
+\eqn{-\boldsymbol\lambda} give the same \eqn{\mathbf{G}}); report it
+with, say, \eqn{\lambda_0 \ge 0}.  \eqn{\mathbf{G}} is positive definite
+when \eqn{\lambda_0 \ne 0} and \eqn{\sigma^2_s > 0}.
+
+In \code{own}, the loadings are of type \code{"C"} with constraint
+\code{"U"} and \eqn{\sigma^2_s} of type \code{"V"} with constraint
+\code{"P"}.  Start the loadings away from zero, for example at
+\eqn{\sigma_l (1, \hat{\boldsymbol\beta}^T)}, with \eqn{\sigma^2_l} the
+variance of the retained linear term and \eqn{\hat{\boldsymbol\beta}}
+from regressing predicted spline coefficients on it in an initial fit.
 }
 \examples{
-G <- r1spline(4, c(0.5, -0.2, 0.1, 2, 0.3))
+G <- r1spline(4, c(1.2, 0.5, -0.2, 0.1, 0.3))
 G[[1]]
 }
 \seealso{
-\code{\link{r2spline}}, \code{\link{r4spline}}
+\code{\link{r2spline}}, \code{\link{r4spline}},
+\code{\link{rrbasis}}
 }
 \author{
 Ari Verbyla (arunas.verbyla at adelaide.edu.au)

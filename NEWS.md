@@ -23,7 +23,11 @@
 
 * `r1spline()` rewritten: the random regression variance model with a
   single linear component (intercept or slope), for when one of their
-  variances is zero in an initial fit.
+  variances is zero in an initial fit. It uses free loadings,
+  G = lambda lambda' + sigma2_s diag(0, I), so it stays well defined when
+  the common component hardly involves the linear term. Call it directly
+  in `own()`; `rrspline()` no longer dispatches to it (that branch did not
+  work).
 * `area.ncss()`: the area under an NCSS is now exact (it was too small).
 * `ncss()`: the reduced rank form had interchanged curvature factors and
   a missing `G^{-1/2}`; equally spaced knots are formed exactly.
