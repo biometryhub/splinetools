@@ -26,8 +26,18 @@
   variances is zero in an initial fit. It uses free loadings,
   G = lambda lambda' + sigma2_s diag(0, I), so it stays well defined when
   the common component hardly involves the linear term. Call it directly
-  in `own()`; `rrspline()` no longer dispatches to it (that branch did not
-  work).
+  in `own()` on the basis without the intercept (`rrbasis(Ps)[, -2]`) or
+  without the slope (`[, -3]`).
+* `r4spline()` (the reduced rank model, through `rrspline()` with
+  `order + 1` parameters) rewritten with free loadings in the same way:
+  G = lambda lambda' + sigma2_s diag(0, 0, I), lambda = (k g11^{1/2},
+  g11^{1/2}, sigma_1s / g11^{1/2}), so that a zero intercept or a zero slope
+  variance is an ordinary point. The ridge that `asreml` needs is now
+  relative, `ridge * (lambda_0^2 + lambda_1^2)` on the intercept and slope
+  block only (default `ridge = 1e-6`, set with `ownfun()`), and its
+  derivatives are included. `rrspline()` no longer has a branch for
+  `r1spline()` (it did not work); the reduced rank model covers those cases,
+  and `r1spline()` fits them exactly.
 * `area.ncss()`: the area under an NCSS is now exact (it was too small).
 * `ncss()`: the reduced rank form had interchanged curvature factors and
   a missing `G^{-1/2}`; equally spaced knots are formed exactly.

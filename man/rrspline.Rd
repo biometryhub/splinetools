@@ -4,13 +4,16 @@
 \alias{rrspline}
 \title{P-spline random regression variance matrix}
 \usage{
-rrspline(order, kappa)
+rrspline(order, kappa, ridge = 1e-06)
 }
 \arguments{
 \item{order}{the size of the full matrix of basis functions.}
 
 \item{kappa}{the vector of parameters for the variance matrix.  The length
 of this vector determines the form of the variance model.}
+
+\item{ridge}{the relative ridge for the reduced rank model; see
+\code{\link{r4spline}}.}
 }
 \value{
 a list with the variance matrix, \code{G}, and derivatives of
@@ -21,14 +24,17 @@ P-spline random regression variance matrix
 }
 \details{
 This function provides the variance matrix and derivatives for a
-random regression P-spline with order of difference equal to 2.
-If \code{q} is the number of basis functions being used in the
-model, two cases are allowed: a random regression spline with
-full random coefficients (2 x q parameters) and a reduced rank
-random coefficient model (q + 1 parameters).  Thus the number of
-elements in \code{kappa} determines which model is to be used.  For a
-single random linear component (intercept or slope) use
-\code{\link{r1spline}} directly, on the basis with the other linear
+random regression P-spline with order of difference equal to 2, on the
+full basis \eqn{(1, t, Z)} of \code{\link{rrbasis}}.  If \code{q} is
+the number of basis functions, two cases are allowed: a random
+regression spline with full random coefficients (\code{2 q}
+parameters, \code{\link{r2spline}}) and a reduced rank model in which
+the intercept and slope are perfectly correlated (\code{q + 1}
+parameters, \code{\link{r4spline}}).  The number of elements in
+\code{kappa} determines which model is used.  The reduced rank model
+includes a zero intercept or a zero slope variance as special cases;
+these can also be fitted exactly, without the ridge \code{r4spline}
+needs, with \code{\link{r1spline}} on the basis with that linear
 column removed.
 }
 \author{

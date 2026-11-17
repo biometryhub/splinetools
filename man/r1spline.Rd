@@ -32,9 +32,14 @@ the slope is estimated as zero in an initial fit (for example with
 be kept.  The basis for each level of the factor then has
 \code{order} columns: the retained linear component (\eqn{1} or
 \eqn{t}) first, then the \eqn{m = } \code{order - 1} columns of the
-P-spline \eqn{Z} matrix, for example \code{rrbasis(Ps.obj)[, -2]} to
-drop the intercept column (the first column of \code{rrbasis} is the
-key).
+P-spline \eqn{Z} matrix: \code{rrbasis(Ps.obj)[, -2]} drops the
+intercept column (zero intercept variance) and
+\code{rrbasis(Ps.obj)[, -3]} the slope column (zero slope variance); the
+first column of \code{rrbasis} is the key.  More generally the first
+column can be \eqn{\cos\phi + t\sin\phi} for a fixed \eqn{\phi}, the
+reduced rank model of \code{\link{r4spline}} with the direction of the
+linear loadings fixed; maximising the REML log-likelihood over
+\eqn{\phi} fits that model exactly.
 
 The coefficients are \eqn{(a_l, \mathbf{a}_s^T)^T} with a single
 common component and independent spline deviations,
