@@ -53,3 +53,9 @@ example `system.file("scripts", "rrsplines.R", package = "splinetools")`.
 ## Author
 
 Ari Verbyla, School of Agriculture, Food and Wine, Adelaide University.
+
+## Acknowledgement
+
+Parts of the code, tests and vignettes were developed with the assistance
+of Claude (Anthropic), used through Claude Code. The author reviewed the
+work and takes responsibility for the package.
