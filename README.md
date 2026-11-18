@@ -25,8 +25,13 @@ as linear mixed models, and for summarising the fitted curves.
 
 ```r
 # install.packages("remotes")
-remotes::install_github("biometryhub/splinetools")
+remotes::install_github("biometryhub/splinetools", build_vignettes = TRUE)
 ```
+
+`build_vignettes = TRUE` is needed for the vignettes (`install_github`
+leaves them out by default). It needs the packages knitr, rmarkdown and
+bookdown, and a LaTeX installation for the PDF versions; the vignettes
+are precompiled, so ASReml-R is not needed to build them.
 
 This also installs [lmmtools](https://github.com/biometryhub/lmmtools).
 Fitting the models needs ASReml-R, which requires a licence from VSNi.
