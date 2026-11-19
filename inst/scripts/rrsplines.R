@@ -34,7 +34,7 @@ Zsmp <- Psm.obj$Zs
 
 fm <- asreml(gf ~ 1 + ds,
              random = ~ mbf(zs) + Gen + Gen:ds + Gen:mbf(zs) + Gen:dfac +
-               at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+               at(dfac):Rep + at(dfac):Run + at(dfac):Range + Plot + Plot:mbf(ds) +
                mbf(ds) + mbf(ru) + mbf(ra) +
                mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
                mbf(ds):mbf(ru):mbf(ra),
@@ -49,7 +49,7 @@ fm <- asreml(gf ~ 1 + ds,
 
 fmm <- asreml(gf ~ 1 + dsm,
               random = ~ mbf(zs) + Gen + Gen:dsm + Gen:mbf(zs) + Gen:dfac +
-                at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+                at(dfac):Rep + at(dfac):Run + at(dfac):Range + Plot + Plot:mbf(ds) +
                 mbf(ds) + mbf(ru) + mbf(ra) +
                 mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
                 mbf(ds):mbf(ru):mbf(ra),
@@ -76,7 +76,7 @@ tstart <- function(sv, indep, slope) {
 
 fmt.call <- quote(asreml(gf ~ 1 + ds,
   random = ~ mbf(zs) + str(~ Gen + Gen:ds, ~ corh(2):id(Gen)) +
-    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Run + at(dfac):Range +
     Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),
@@ -95,7 +95,7 @@ fmt <- eval(as.call(c(as.list(fmt.call), G.param = quote(gam.t), R.param = quote
 
 fmtm.call <- quote(asreml(gf ~ 1 + dsm,
   random = ~ mbf(zs) + str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) +
-    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Run + at(dfac):Range +
     Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),
@@ -133,7 +133,7 @@ fmtb.call <- quote(asreml(gf ~ 1 + ds,
     Gen:own(mbf(as), "rrspline", init = init,
             type = c(rep("C", 13), rep("V", 3)),
             con = c(rep("U", 13), rep("P", 3))) +
-    Gen:dfac + at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+    Gen:dfac + at(dfac):Rep + at(dfac):Run + at(dfac):Range + Plot + Plot:mbf(ds) +
     mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),
@@ -157,7 +157,7 @@ Cs <- ncss(myds, 0, 1, xname = "ds")$Zs
 fmcs <- asreml(gf ~ 1 + ds,
                random = ~ mbf(cs) +
                  str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) + Gen:mbf(cs) +
-                 at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+                 at(dfac):Rep + at(dfac):Run + at(dfac):Range + Plot + Plot:mbf(ds) +
                  mbf(ds) + mbf(ru) + mbf(ra) +
                  mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
                  mbf(ds):mbf(ru):mbf(ra),
@@ -192,7 +192,7 @@ Bs.dum1 <- data.frame(ds = Cs$ds, ds.1 = 0)
 fmncss.call <- quote(asreml(gf ~ 1 + ds,
   random = ~ mbf(ns) +
     str(~ mbf(cs):Gen + mbf(dummy):Gen, ~ rr(11, 1):id(Gen)) + Gen:mbf(ns) +
-    Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Gen:dfac + at(dfac):Rep + at(dfac):Run + at(dfac):Range +
     Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),

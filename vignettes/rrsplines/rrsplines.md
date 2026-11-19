@@ -89,7 +89,7 @@ differ in how.
 
 The other terms are the same in all the models.  The design has a
 Block (replicate) effect; a separate Block variance is fitted at each
-time (`at(dfac):Rep`), and similarly for Range.  Smooth trends over
+time (`at(dfac):Rep`), and similarly for Run and Range.  Smooth trends over
 time in the plots, and a smooth surface over run, range and time, are
 modelled by a three-dimensional random tensor product of cubic
 B-splines, with 14, 3 and 5 knots for run, range and time [following
@@ -272,7 +272,7 @@ with centred time.
 ``` r
 fm <- asreml(gf ~ 1 + ds,
              random = ~ mbf(zs) + Gen + Gen:ds + Gen:mbf(zs) + Gen:dfac +
-               at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+               at(dfac):Rep + at(dfac):Run + at(dfac):Range + Plot + Plot:mbf(ds) +
                mbf(ds) + mbf(ru) + mbf(ra) +
                mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
                mbf(ds):mbf(ru):mbf(ra),
@@ -287,7 +287,7 @@ fm <- asreml(gf ~ 1 + ds,
 
 fmm <- asreml(gf ~ 1 + dsm,
               random = ~ mbf(zs) + Gen + Gen:dsm + Gen:mbf(zs) + Gen:dfac +
-                at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+                at(dfac):Rep + at(dfac):Run + at(dfac):Range + Plot + Plot:mbf(ds) +
                 mbf(ds) + mbf(ru) + mbf(ra) +
                 mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
                 mbf(ds):mbf(ru):mbf(ra),
@@ -329,7 +329,7 @@ tstart <- function(sv, indep, slope) {
 ``` r
 fmt.call <- quote(asreml(gf ~ 1 + ds,
   random = ~ mbf(zs) + str(~ Gen + Gen:ds, ~ corh(2):id(Gen)) +
-    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Run + at(dfac):Range +
     Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),
@@ -351,7 +351,7 @@ fmt <- eval(as.call(c(as.list(fmt.call), G.param = quote(gam.t), R.param = quote
 ``` r
 fmtm.call <- quote(asreml(gf ~ 1 + dsm,
   random = ~ mbf(zs) + str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) +
-    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Gen:mbf(zs) + Gen:dfac + at(dfac):Rep + at(dfac):Run + at(dfac):Range +
     Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),
@@ -406,7 +406,7 @@ l21 <- r * sqrt(v1 * v2) / v1
 init <- c(rep(0.001, 12), l21, v1, v2 - l21^2 * v1,
           vc["Gen:mbf(zs)", "component"])
 round(init[13:16], 4)
-## [1] 3.2251 0.4302 1.4058 1.0144
+## [1] 3.2110 0.4357 1.3879 1.0218
 ```
 
 
@@ -416,7 +416,7 @@ fmtb.call <- quote(asreml(gf ~ 1 + ds,
     Gen:own(mbf(as), "rrspline", init = init,
             type = c(rep("C", 13), rep("V", 3)),
             con = c(rep("U", 13), rep("P", 3))) +
-    Gen:dfac + at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+    Gen:dfac + at(dfac):Rep + at(dfac):Run + at(dfac):Range + Plot + Plot:mbf(ds) +
     mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),
@@ -477,7 +477,7 @@ Cs <- ncss(myds, 0, 1, xname = "ds")$Zs
 fmcs <- asreml(gf ~ 1 + ds,
                random = ~ mbf(cs) +
                  str(~ Gen + Gen:dsm, ~ corh(2):id(Gen)) + Gen:mbf(cs) +
-                 at(dfac):Rep + at(dfac):Range + Plot + Plot:mbf(ds) +
+                 at(dfac):Rep + at(dfac):Run + at(dfac):Range + Plot + Plot:mbf(ds) +
                  mbf(ds) + mbf(ru) + mbf(ra) +
                  mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
                  mbf(ds):mbf(ru):mbf(ra),
@@ -491,11 +491,11 @@ fmcs <- asreml(gf ~ 1 + ds,
                data = grainfill, maxit = 50, workspace = "10Gb")
 vcs <- summary(fmcs)$varcomp
 vcs[grep("^Gen", rownames(vcs)), c("component", "bound")]
-##                          component bound
-## Gen+Gen:dsm!corh(2)!cor 0.99876543     B
-## Gen+Gen:dsm!corh(2)_1   3.12091144     P
-## Gen+Gen:dsm!corh(2)_2   5.99668638     P
-## Gen:mbf(cs)             0.09731701     P
+##                         component bound
+## Gen+Gen:dsm!corh(2)!cor 0.9991841     B
+## Gen+Gen:dsm!corh(2)_1   3.1276481     P
+## Gen+Gen:dsm!corh(2)_2   6.0369415     P
+## Gen:mbf(cs)             0.0942612     P
 
 rc <- vcs["Gen+Gen:dsm!corh(2)!cor", "component"]
 v1 <- vcs["Gen+Gen:dsm!corh(2)_1", "component"]
@@ -507,7 +507,7 @@ kc <- if (bnd[1] == "B") 0 else sign(rc) * sqrt(v1 / v2)  # centred time
 k <- kc - mean(grainfill$ds)                              # uncentred time
 init.cs <- c(sqrt(v2) * c(k, 1, rep(0.001, 9)), vcs["Gen:mbf(cs)", "component"])
 round(init.cs[c(1, 2, 12)], 4)
-## [1] 0.6649 2.4488 0.0973
+## [1] 0.6632 2.4570 0.0943
 
 ## the basis [1, t, Zs(t)] for the NCSS
 Cspl <- cbind.data.frame(ds = Cs$ds, 1, Cs$ds, as.matrix(Cs[, -1]))
@@ -521,7 +521,7 @@ Bs.dum1 <- data.frame(ds = Cs$ds, ds.1 = 0)
 fmncss.call <- quote(asreml(gf ~ 1 + ds,
   random = ~ mbf(ns) +
     str(~ mbf(cs):Gen + mbf(dummy):Gen, ~ rr(11, 1):id(Gen)) + Gen:mbf(ns) +
-    Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Gen:dfac + at(dfac):Rep + at(dfac):Run + at(dfac):Range +
     Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
     mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
     mbf(ds):mbf(ru):mbf(ra),
@@ -588,20 +588,21 @@ data.frame(full = sapply(full, function(m) m$loglik),
            boundary = sapply(red, function(m)
              sum(summary(m)$varcomp$bound %in% c("B", "S"))))
 ##             full   reduced removed boundary
-## fm     -1514.855 -1514.590      23        0
-## fmm    -1578.770 -1578.752      25        0
-## fmt    -1498.787 -1498.780      25        0
-## fmtm   -1498.888 -1498.780      25        0
-## fmtb   -1397.584 -1397.547      24        0
-## fmncss -1488.484 -1488.251      24        1
+## fm     -1482.497 -1482.496      29        0
+## fmm    -1545.783 -1545.783      29        0
+## fmt    -1466.504 -1466.460      31        0
+## fmtm   -1466.460 -1466.460      31        0
+## fmtb   -1367.198 -1367.173      27        0
+## fmncss -1455.230 -1455.230      26        0
 red$fmtb$call$random
 ## ~mbf(zs) + Gen:own(mbf(as), "rrspline", init = init, type = c(rep("C", 
 ##     13), rep("V", 3)), con = c(rep("U", 13), rep("P", 3))) + 
-##     at(dfac, c("189", "610")):Rep + at(dfac, c("0", "189", "512", 
-##     "1207")):Range + Plot + Plot:mbf(ds) + mbf(ru) + mbf(ra) + 
-##     mbf(ds):mbf(ru)
+##     at(dfac, c("189")):Rep + at(dfac, c("70", "189", "310", "428", 
+##     "512", "610", "740", "895")):Run + at(dfac, c("0", "189", 
+##     "512", "1207")):Range + Plot + Plot:mbf(ds) + mbf(ru) + mbf(ra) + 
+##     mbf(ds):mbf(ru) + mbf(ru):mbf(ra)
 red$fmtb$call$residual
-## ~own(dfac, "vh.r5", c(1.24747409856379, 2.61343167969522), c("V", 
+## ~own(dfac, "vh.r5", c(1.03647508481773, 2.45208239432902), c("V", 
 ## "V"), c("P", "P")):Plot
 fm <- red$fm; fmm <- red$fmm; fmt <- red$fmt; fmtm <- red$fmtm
 fmtb <- red$fmtb; fmncss <- red$fmncss
@@ -621,21 +622,21 @@ ic <- lmmtools::icREML(list(fm = fm, fmm = fmm, fmt = fmt, fmtm = fmtm,
                             fmtb = fmtb, fmncss = fmncss))
 ic
 ##    model res.loglik full.loglik p  q  b      AIC      BIC
-## 1     fm  -1514.590   -1513.413 2 18  1 3066.825 3177.263
-## 2    fmm  -1578.752   -1577.594 2 16  1 3191.189 3290.582
-## 3    fmt  -1498.780   -1497.597 2 17  1 3033.194 3138.109
-## 4   fmtm  -1498.780   -1497.597 2 17  1 3033.194 3138.109
-## 5   fmtb  -1397.547   -1396.331 2 30  1 2856.662 3033.362
-## 6 fmncss  -1488.251   -1489.893 2 25 13 3033.786 3182.877
+## 1     fm  -1482.496   -1481.203 2 23  1 3012.406 3150.453
+## 2    fmm  -1545.783   -1544.589 2 23  1 3139.177 3277.224
+## 3    fmt  -1466.460   -1465.216 2 22  1 2978.433 3110.957
+## 4   fmtm  -1466.460   -1465.216 2 22  1 2978.433 3110.957
+## 5   fmtb  -1367.173   -1365.981 2 38  1 2811.962 3032.836
+## 6 fmncss  -1455.230   -1456.881 2 35 12 2987.762 3192.071
 ```
 
 Models 1 and 2 differ only in the origin of time, yet their REML
-log-likelihoods differ markedly (-1514.6 and
--1578.8): without translation invariance the fit
+log-likelihoods differ markedly (-1482.5 and
+-1545.8): without translation invariance the fit
 depends on the origin.  Models 3 and 4 are translation invariant, and
 are the same model, so their log-likelihoods are the same
-(-1498.78 and -1498.78).  The fully invariant model 5 has by far the
-largest log-likelihood (-1397.5) and the smallest AIC
+(-1466.46 and -1466.46).  The fully invariant model 5 has by far the
+largest log-likelihood (-1367.2) and the smallest AIC
 and BIC, despite its extra parameters.
 
 The variety variance parameters of models 1 to 4 are
@@ -649,29 +650,29 @@ vgen <- function(asr) {
 lapply(list(fm = fm, fmm = fmm, fmt = fmt, fmtm = fmtm), vgen)
 ## $fm
 ##             component std.error
-## Gen         0.5703755 0.1215993
-## Gen:ds      7.7100061 1.2135619
-## Gen:mbf(zs) 1.0345970 0.1767522
+## Gen         0.5804251 0.1235540
+## Gen:ds      7.7165244 1.2083638
+## Gen:mbf(zs) 1.0148130 0.1754022
 ## 
 ## $fmm
 ##             component std.error
-## Gen          2.378773 0.3415993
-## Gen:dsm      4.340023 0.8986980
-## Gen:mbf(zs)  1.211760 0.2241308
+## Gen          2.425477 0.3494831
+## Gen:dsm      4.400163 0.8996708
+## Gen:mbf(zs)  1.141629 0.2196775
 ## 
 ## $fmt
 ##                        component std.error
-## Gen+Gen:ds!corh(2)!cor 0.8722272 0.1548272
-## Gen+Gen:ds!corh(2)_1   0.4302215 0.1096763
-## Gen+Gen:ds!corh(2)_2   5.8805997 1.0383325
-## Gen:mbf(zs)            1.0144655 0.1762062
+## Gen+Gen:ds!corh(2)!cor 0.8739643 0.1554158
+## Gen+Gen:ds!corh(2)_1   0.4357615 0.1129719
+## Gen+Gen:ds!corh(2)_2   5.8802922 1.0284399
+## Gen:mbf(zs)            1.0216446 0.1783725
 ## 
 ## $fmtm
 ##                         component  std.error
-## Gen+Gen:dsm!corh(2)!cor 0.9818979 0.02310466
-## Gen+Gen:dsm!corh(2)_1   2.8686569 0.39888844
-## Gen+Gen:dsm!corh(2)_2   5.8805997 1.03833253
-## Gen:mbf(zs)             1.0144655 0.17620617
+## Gen+Gen:dsm!corh(2)!cor 0.9819983 0.02342463
+## Gen+Gen:dsm!corh(2)_1   2.8846148 0.40094279
+## Gen+Gen:dsm!corh(2)_2   5.8802922 1.02843995
+## Gen:mbf(zs)             1.0216446 0.17837251
 ```
 
 For the fully invariant model 5, the estimated variance matrix
@@ -689,24 +690,24 @@ GgC <- Gg
 GgC[lower.tri(GgC)] <- cov2cor(Gg)[lower.tri(Gg)]
 round(GgC, 2)
 ##       [,1]  [,2]  [,3]  [,4]  [,5]  [,6]   [,7]   [,8]
-## [1,]  2.02 -2.16  1.80  0.23  0.25 -5.91   8.55 -16.33
-## [2,] -0.40 14.36 -0.35 -3.06  8.57  4.94 -22.08  45.32
-## [3,]  0.94 -0.07  1.83 -0.17  1.38 -5.45   5.93 -10.92
-## [4,]  0.19 -0.97 -0.15  0.69 -2.04 -0.34   3.98  -8.34
-## [5,]  0.07  0.89  0.40 -0.96  6.53 -1.74  -8.43  18.41
-## [6,] -1.00  0.31 -0.97 -0.10 -0.16 17.43 -23.51  44.56
-## [7,]  0.85 -0.82  0.62  0.68 -0.47 -0.80  50.06 -98.99
-## [8,] -0.82  0.85 -0.58 -0.71  0.51  0.76  -1.00 196.39
+## [1,]  2.04 -2.42  2.20  0.14  0.01 -5.74   8.64 -16.16
+## [2,] -0.44 15.12 -3.58 -1.15  7.24  5.42 -22.04  44.02
+## [3,]  0.98 -0.59  2.47  0.23 -0.57 -6.06  10.22 -19.34
+## [4,]  0.28 -0.85  0.42  0.12 -0.58 -0.28   1.54  -3.10
+## [5,]  0.00  0.90 -0.17 -0.80  4.32 -0.84  -6.95  14.64
+## [6,] -0.99  0.35 -0.95 -0.20 -0.10 16.30 -22.92  42.56
+## [7,]  0.87 -0.82  0.94  0.64 -0.48 -0.82  47.91 -92.26
+## [8,] -0.85  0.85 -0.92 -0.67  0.53  0.79  -1.00 178.29
 round(solve(Gg), 2)
-##          [,1]     [,2]    [,3]   [,4]   [,5]   [,6]    [,7]    [,8]
-## [1,]  5724.14 -1656.19 -113.30  15.15 -99.64 334.08 -338.23  615.60
-## [2,] -1656.19   780.95  -14.38  25.65 -80.49  12.51  117.75 -253.59
-## [3,]  -113.30   -14.38  109.72   0.00   0.00   0.00    0.00    0.00
-## [4,]    15.15    25.65    0.00 109.72   0.00   0.00    0.00    0.00
-## [5,]   -99.64   -80.49    0.00   0.00 109.72   0.00    0.00    0.00
-## [6,]   334.08    12.51    0.00   0.00   0.00 109.72    0.00    0.00
-## [7,]  -338.23   117.75    0.00   0.00   0.00   0.00  109.72    0.00
-## [8,]   615.60  -253.59    0.00   0.00   0.00   0.00    0.00  109.72
+##         [,1]    [,2]   [,3]  [,4]   [,5]  [,6]   [,7]   [,8]
+## [1,] 1545.91 -417.20 -30.36  0.83 -21.86 91.13 -95.54 170.43
+## [2,] -417.20  168.23   2.47  2.49 -18.33  3.49  29.87 -62.91
+## [3,]  -30.36    2.47  30.98  0.00   0.00  0.00   0.00   0.00
+## [4,]    0.83    2.49   0.00 30.98   0.00  0.00   0.00   0.00
+## [5,]  -21.86  -18.33   0.00  0.00  30.98  0.00   0.00   0.00
+## [6,]   91.13    3.49   0.00  0.00   0.00 30.98   0.00   0.00
+## [7,]  -95.54   29.87   0.00  0.00   0.00  0.00  30.98   0.00
+## [8,]  170.43  -62.91   0.00  0.00   0.00  0.00   0.00  30.98
 ```
 
 # Curves, rates and variance
@@ -836,8 +837,8 @@ days.
 ``` r
 auc.tb <- 1207 * rrarea(theta, Ps.obj)
 head(sort(auc.tb, decreasing = TRUE))
-##     SB169     SB163     SB171 INQALAB91     SB117    DH_274 
-##  6683.202  5944.683  4915.977  4598.085  4124.333  4093.446
+##     SB169     SB163     SB171 INQALAB91     SB166     SB117 
+##  6605.162  5966.338  4985.225  4565.462  4157.571  4117.777
 ```
 
 If the variance matrix of the coefficients is supplied, `rrarea` also
@@ -851,19 +852,19 @@ pred.as <- predict(fmtb, classify = "Gen:mbf(as)", only = "Gen:mbf(as)",
 theta.pred <- matrix(pred.as$pvals$predicted.value, ncol = 8, byrow = TRUE,
                      dimnames = list(unique(as.character(pred.as$pvals$Gen)), NULL))
 max(abs(theta.pred - theta[rownames(theta.pred), ]))
-## [1] 0.001174054
+## [1] 0.0004520138
 
 auc.se <- rrarea(theta.pred, Ps.obj, vcov = as.matrix(pred.as$vcov))
 auc.se$Area <- 1207 * auc.se$Area
 auc.se$se <- 1207 * auc.se$se
 head(auc.se[order(-auc.se$Area), ])
 ##               Area       se
-## SB169     6683.193 694.8267
-## SB163     5944.681 701.1280
-## SB171     4915.946 522.1111
-## INQALAB91 4598.066 522.8777
-## SB117     4124.333 697.4291
-## DH_274    4093.444 699.8870
+## SB169     6605.170 686.8279
+## SB163     5966.345 693.1938
+## SB171     4985.233 517.8270
+## INQALAB91 4565.462 517.7091
+## SB166     4157.568 685.1123
+## SB117     4117.779 688.6091
 ```
 
 The area can also be found over part of the time range, for example
@@ -874,7 +875,7 @@ the first 600 degree days:
 auc.early <- 1207 * rrarea(theta, Ps.obj, lower = 0, upper = 600 / 1207)
 head(sort(auc.early, decreasing = TRUE))
 ##     SB169     SB163 INQALAB91     SB171     SB139     SB021 
-##  2388.792  1946.351  1916.965  1891.957  1483.608  1463.626
+##  2377.423  1971.136  1927.536  1909.735  1482.118  1371.502
 ```
 
 For models 1 to 4 the curves use the same kind of basis, so their
@@ -899,7 +900,7 @@ Am <- as.matrix(rrbasis(Psm.obj, mydsm)[, -1])
 theta.fm <- gencoef(fm, "Gen", c("", "ds", "mbf(zs)"))
 max(abs(predcoef(fm, "Gen", "ds", myds, A, drop = "Gen:dfac",
                  pworkspace = "10Gb") - theta.fm))
-## [1] 0.0001231959
+## [1] 4.220072e-06
 
 theta.fmm <- gencoef(fmm, "Gen", c("", "dsm", "mbf(zs)"))
 theta.fmt <- predcoef(fmt, "Gen", "ds", myds, A, drop = "Gen:dfac",
@@ -949,12 +950,12 @@ knitr::include_graphics("rrsplines/figures/auc-pairs-1.png")
 ``` r
 round(cor(AUC), 3)
 ##           fm   fmm   fmt  fmtm  fmtb fmncss
-## fm     1.000 0.999 1.000 1.000 0.996  0.995
-## fmm    0.999 1.000 0.997 0.997 0.992  0.991
-## fmt    1.000 0.997 1.000 1.000 0.996  0.996
-## fmtm   1.000 0.997 1.000 1.000 0.996  0.996
-## fmtb   0.996 0.992 0.996 0.996 1.000  0.998
-## fmncss 0.995 0.991 0.996 0.996 0.998  1.000
+## fm     1.000 0.998 1.000 1.000 0.997  0.995
+## fmm    0.998 1.000 0.996 0.996 0.994  0.991
+## fmt    1.000 0.996 1.000 1.000 0.996  0.995
+## fmtm   1.000 0.996 1.000 1.000 0.996  0.995
+## fmtb   0.997 0.994 0.996 0.996 1.000  0.997
+## fmncss 0.995 0.991 0.995 0.995 0.997  1.000
 ```
 
 
@@ -966,22 +967,22 @@ head(AUC.rank[order(AUC.rank[, "fmtb"]), ], 20)
 ## SB163      2   2   2    2    2      2
 ## SB171      3   3   3    3    3      3
 ## INQALAB91  4   4   4    4    4      4
-## SB117      7   8   6    6    5      5
-## DH_274     5   5   5    5    6      7
-## SB166      6  11   7    7    7      6
-## 3161       9   9   8    8    8      8
-## Babax     10   6  11   11    9     10
-## DH_283     8   7   9    9   10      9
-## SB127     13  10  13   13   11     12
-## SB109     18  19  17   17   12     14
-## SB021     14  14  15   15   13     16
-## DH_111    11  12  10   10   14     13
-## DH_075    12  13  12   12   15     11
-## SB062     17  18  16   16   16     15
-## DH0041    20  20  22   22   17     19
-## SB139     16  16  18   18   18     21
-## 3113      15  15  14   14   19     17
-## SB027     23  22  23   23   20     18
+## SB166      6  10   5    5    5      5
+## SB117      7   6   8    8    6      6
+## DH_274     5   5   6    6    7      7
+## 3161       8   8   7    7    8      8
+## DH_283     9   9  10   10    9      9
+## Babax     11   7  11   11   10     10
+## SB127     13  12  13   13   11     13
+## DH_111    10  11   9    9   12     11
+## SB109     17  19  16   16   13     15
+## DH_075    12  13  12   12   14     12
+## SB021     15  15  17   17   15     16
+## SB062     16  18  14   14   16     14
+## SB139     18  16  18   18   17     23
+## SB025     19  17  20   20   18     21
+## DH0041    22  21  22   22   19     19
+## 3113      14  14  15   15   20     17
 ```
 
 The areas from all six models are highly correlated (all correlations
@@ -989,10 +990,10 @@ are at least 0.991).  Models 3 and 4 give
 identical rankings, as translation invariance requires, whereas models
 1 and 2, which differ only in the origin, rank some varieties
 differently (SB166 is ranked 6 and
-11).  The fully invariant models 5 and 6 agree
+10).  The fully invariant models 5 and 6 agree
 closely with each other, and for some varieties differ from models 1
-to 4: for example SB109 is ranked 12 by
-model 5 but between 17 and
+to 4: for example SB109 is ranked 13 by
+model 5 but between 16 and
 19 by models 1 to 4.
 
 # Comparing the variety curves
@@ -1047,20 +1048,20 @@ D <- outer(mods, mods, Vectorize(function(a, b)
 dimnames(D) <- list(mods, mods)
 round(sqrt(D / outer(S, S, function(a, b) (a + b) / 2)), 3)  # relative difference
 ##           fm   fmm   fmt  fmtm  fmtb fmncss
-## fm     0.000 0.127 0.075 0.075 0.234  0.263
-## fmm    0.127 0.000 0.147 0.147 0.278  0.276
-## fmt    0.075 0.147 0.000 0.000 0.236  0.220
-## fmtm   0.075 0.147 0.000 0.000 0.236  0.220
-## fmtb   0.234 0.278 0.236 0.236 0.000  0.298
-## fmncss 0.263 0.276 0.220 0.220 0.298  0.000
+## fm     0.000 0.134 0.068 0.068 0.223  0.255
+## fmm    0.134 0.000 0.154 0.154 0.272  0.273
+## fmt    0.068 0.154 0.000 0.000 0.225  0.218
+## fmtm   0.068 0.154 0.000 0.000 0.225  0.218
+## fmtb   0.223 0.272 0.225 0.225 0.000  0.293
+## fmncss 0.255 0.273 0.218 0.218 0.293  0.000
 round(1 - D / outer(S, S, "+"), 3)                           # concordance
 ##           fm   fmm   fmt  fmtm  fmtb fmncss
-## fm     1.000 0.992 0.997 0.997 0.973  0.966
-## fmm    0.992 1.000 0.989 0.989 0.961  0.962
-## fmt    0.997 0.989 1.000 1.000 0.972  0.976
-## fmtm   0.997 0.989 1.000 1.000 0.972  0.976
-## fmtb   0.973 0.961 0.972 0.972 1.000  0.956
-## fmncss 0.966 0.962 0.976 0.976 0.956  1.000
+## fm     1.000 0.991 0.998 0.998 0.975  0.968
+## fmm    0.991 1.000 0.988 0.988 0.963  0.963
+## fmt    0.998 0.988 1.000 1.000 0.975  0.976
+## fmtm   0.998 0.988 1.000 1.000 0.975  0.976
+## fmtb   0.975 0.963 0.975 0.975 1.000  0.957
+## fmncss 0.968 0.963 0.976 0.976 0.957  1.000
 ```
 
 Models 3 and 4 give the same curves, as translation invariance
@@ -1069,8 +1070,8 @@ non-invariant models 1 and 2 by about
 13% of
 their size.  The curves of the fully invariant model 5 differ from
 those of models 1 to 4 by
-23
-to 28%,
+22
+to 27%,
 several times more than models 1, 3 and 4 differ from each other,
 even though the areas under the curves are almost perfectly
 correlated.
@@ -1098,9 +1099,9 @@ knitr::include_graphics("rrsplines/figures/curves-time-1.png")
 The models disagree most early in grain fill, when the differences
 between varieties are smallest: at 0 degree days the correlations
 with model 5 are
-0.60 (model 1),
-0.70 (model 2) and
-0.77 (models 3
+0.64 (model 1),
+0.74 (model 2) and
+0.79 (models 3
 and 4).  The area under the curve is dominated by the later period,
 when the varieties differ most and the models agree well, which is why
 the areas hardly distinguish the models.
@@ -1141,7 +1142,7 @@ tot <- predcoef(fmtb, "Gen", "ds", myds, tb$fun(myds), drop = "Gen:dfac",
 ## the same curves as trend + variety curve above (up to the single
 ## iteration used by predict)
 max(abs(curvevalues(tot$coef, tb, tgrid)[gens, ] - full.curves[gens, ]))
-## [1] 0.0001405854
+## [1] 4.878874e-05
 ```
 
 ## Intervals for the time of the maximum rate
@@ -1189,12 +1190,12 @@ mr <- data.frame(rate = mr$value / 1207, rate.lwr = mr$value.lwr / 1207,
                  row.names = rownames(mr))
 head(round(mr[order(-mr$rate), ], 4))
 ##          rate rate.lwr rate.upr       dc   dc.lwr   dc.upr
-## DH_283 0.0617   0.0569   0.0665 603.2416 586.6965 621.2494
-## SB166  0.0617   0.0570   0.0663 596.1568 580.3629 613.0879
-## SB169  0.0613   0.0573   0.0653 550.8525 537.8405 563.7166
-## SB163  0.0606   0.0564   0.0647 559.2889 545.6804 572.9319
-## SB117  0.0590   0.0545   0.0634 580.9180 565.4875 597.0244
-## 3161   0.0590   0.0545   0.0635 585.3521 569.5346 602.0212
+## DH_283 0.0605   0.0561   0.0650 601.1177 583.9641 620.7101
+## SB169  0.0603   0.0564   0.0641 549.2400 536.6773 561.8422
+## SB166  0.0598   0.0555   0.0642 591.6965 575.5267 609.7133
+## SB163  0.0596   0.0557   0.0636 557.0251 543.8294 570.5078
+## 3161   0.0580   0.0537   0.0623 584.9135 568.7857 602.6750
+## SB117  0.0579   0.0537   0.0621 579.1463 563.6713 595.8878
 ```
 
 
@@ -1217,14 +1218,14 @@ knitr::include_graphics("rrsplines/figures/maxrate-plot-1.png")
 ## asymmetry of the intervals for the time: upper part / lower part
 summary((mr$dc.upr - mr$dc) / (mr$dc - mr$dc.lwr))
 ##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-##  0.8917  0.9797  1.0098  1.0235  1.0495  1.5602
+##  0.9167  1.0030  1.0539  1.0641  1.1000  1.7486
 ```
 
-The maximum rate ranges from 0.032 to
-0.062 per degree day, reached between
-516 and 630 degree days, and the
+The maximum rate ranges from 0.033 to
+0.061 per degree day, reached between
+520 and 627 degree days, and the
 intervals for the time are 22 to
-137 degree days wide (Figure
+134 degree days wide (Figure
 \@ref(fig:maxrate-plot)).  Some are noticeably asymmetric.
 
 A curve can have more than one peak, and when two are of similar
@@ -1241,10 +1242,10 @@ ex <- curveextrema(tot$coef, tb, deriv = 1)
 exmax <- ex[ex$type == "max", ]
 second <- exmax[ave(-exmax$value, exmax$curve, FUN = rank) == 2, ]
 nrow(second)                    # varieties with a second peak in the rate
-## [1] 126
+## [1] 127
 summary(1207 * second$x)        # where the second highest peaks are
 ##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-##    1007    1042    1048    1115    1207    1207
+##   973.5  1043.8  1051.5  1117.0  1207.0  1207.0
 mr.sim <- curvefeatures(tot$coef, tb, tot$vcov, feature = "maxrate",
                         method = "simulate", nsim = 1000, seed = 1)
 summary(mr.sim$p.mode)
@@ -1254,17 +1255,17 @@ summary(mr.sim$p.mode)
 lim.diff <- 1207 * cbind(lower = mr.sim$x.lwr - mr$dc.lwr / 1207,
                          upper = mr.sim$x.upr - mr$dc.upr / 1207)
 summary(lim.diff)
-##      lower             upper          
-##  Min.   :-2.4095   Min.   :-1.974871  
-##  1st Qu.:-0.3888   1st Qu.:-0.581763  
-##  Median : 0.1655   Median :-0.105327  
-##  Mean   : 0.1881   Mean   :-0.004431  
-##  3rd Qu.: 0.8843   3rd Qu.: 0.453984  
-##  Max.   : 2.7858   Max.   :13.525424
+##      lower             upper         
+##  Min.   :-2.0350   Min.   :-2.65939  
+##  1st Qu.:-0.4427   1st Qu.:-0.65203  
+##  Median : 0.3187   Median : 0.06171  
+##  Mean   : 0.2330   Mean   : 0.06508  
+##  3rd Qu.: 0.8649   3rd Qu.: 0.59012  
+##  Max.   : 2.3323   Max.   :13.77173
 ```
 
 Here the second peaks are all late in grain fill
-(after 1007 degree days), where the rate is
+(after 973 degree days), where the rate is
 close to zero, and in every variety at least
 98.5% of the draws have their
 maximum at the fitted peak.  The simulation intervals agree with the
@@ -1326,7 +1327,7 @@ tot6 <- sweep(curvevalues(ghat, QG(myds), xf), 2, trend6, "+")
 A6 <- tb6$fun(xf)
 theta6 <- tot6 %*% t(solve(crossprod(A6), t(A6)))
 max(abs(theta6 %*% t(A6) - tot6))    # the total curves are in the span
-## [1] 6.081393e-10
+## [1] 5.350218e-10
 mr.other$fmncss <- curvefeatures(theta6, tb6, feature = "maxrate")[gens, ]
 
 mr.cor <- rbind(
@@ -1334,23 +1335,23 @@ mr.cor <- rbind(
   rate = sapply(mr.other, function(f) cor(f$value / 1207, mr[gens, "rate"])))
 round(mr.cor, 3)
 ##         fm   fmt fmncss
-## time 0.914 0.903  0.280
-## rate 0.948 0.959  0.964
+## time 0.927 0.917  0.218
+## rate 0.946 0.955  0.973
 ```
 
 The correlations with model 5 of the time of the maximum rate are only
-0.91 (model 1) and
-0.90 (model 3), and of the
+0.93 (model 1) and
+0.92 (model 3), and of the
 maximum rate 0.95 and
 0.96, compared with at least
 0.991 for the areas.
 
 For model 6, the other fully invariant model, the correlations with
-model 5 are 0.96 for the
-maximum rate but only 0.28 for
+model 5 are 0.97 for the
+maximum rate but only 0.22 for
 its time.  The overall trends of the two models agree (below), so the
 difference lies in the variety curves: they differ by
-30%
+29%
 between models 5 and 6, more than between any other pair of models,
 even though their areas are almost perfectly correlated.  The P-spline
 (6 knots) and the NCSS (knots at the 11 times) represent the shape of
@@ -1365,14 +1366,14 @@ peak5 <- 1207 * xf[which.max(mean.rate5)]
 peak6 <- 1207 * xf[which.max(mean.rate6)]
 c(model5 = peak5, model6 = peak6)
 ##   model5   model6 
-## 567.2900 564.2725
+## 564.2725 561.2550
 summary(1207 * mr.other$fmncss$x)    # model 6 times of maximum rate
 ##    Min. 1st Qu.  Median    Mean 3rd Qu.    Max. 
-##   546.5   560.7   563.4   562.7   565.4   571.1
+##   509.6   559.3   562.9   560.7   564.9   569.6
 ```
 
-The mean rate of grain fill peaks at about 567 degree days
-under model 5 and 564 under model 6.  Features of the total
+The mean rate of grain fill peaks at about 564 degree days
+under model 5 and 561 under model 6.  Features of the total
 curves depend on how the trend is modelled as well as on the variety
 curves, so models compared in this way should have comparable trend
 terms, as these do.  Features that depend
