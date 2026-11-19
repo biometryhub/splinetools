@@ -187,23 +187,38 @@ round(init.cs[c(1, 2, 12)], 4)
 Cspl <- cbind.data.frame(ds = Cs$ds, 1, Cs$ds, as.matrix(Cs[, -1]))
 names(Cspl) <- c("ds", paste("ds", 1:11, sep = "."))
 
-fmncss <- asreml(gf ~ 1 + ds,
-                 random = ~ mbf(ns) + Gen:own(mbf(cs), "rrspline", init.cs,
-                                    type = c(rep("C", 11), "V"),
-                                    con = c(rep("U", 11), "P")) +
-                   Gen:dfac + at(dfac):Rep + at(dfac):Range +
-                   Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
-                   mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
-                   mbf(ds):mbf(ru):mbf(ra),
-                 residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
-                                  rep("V", dim(Bs.vh)[2]),
-                                  rep("P", dim(Bs.vh)[2])):Plot,
-                 mbf = list(cs = list(key = c("ds", "ds"), cov = "Cspl"),
-                            ns = list(key = c("ds", "ds"), cov = "Cs"),
-                            ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
-                            ru = list(key = c("run", "run"), cov = "Bs.ru"),
-                            ra = list(key = c("range", "range"), cov = "Bs.ra")),
-                 data = grainfill, maxit = 30, workspace = "10Gb")
+## one zero column: the space for the factor in rr(11, 1)
+Bs.dum1 <- data.frame(ds = Cs$ds, ds.1 = 0)
+fmncss.call <- quote(asreml(gf ~ 1 + ds,
+  random = ~ mbf(ns) +
+    str(~ mbf(cs):Gen + mbf(dummy):Gen, ~ rr(11, 1):id(Gen)) + Gen:mbf(ns) +
+    Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
+    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+    mbf(ds):mbf(ru):mbf(ra),
+  residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
+                   rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
+  mbf = list(cs = list(key = c("ds", "ds"), cov = "Cspl"),
+             dummy = list(key = c("ds", "ds"), cov = "Bs.dum1"),
+             ns = list(key = c("ds", "ds"), cov = "Cs"),
+             ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+             ru = list(key = c("run", "run"), cov = "Bs.ru"),
+             ra = list(key = c("range", "range"), cov = "Bs.ra")),
+  data = grainfill, maxit = 50, workspace = "10Gb"))
+
+## starting values: the loadings and lambda^{-1} from init.cs, the other
+## terms from the translation invariant fit
+fmncss.sv <- eval(as.call(c(as.list(fmncss.call), start.values = TRUE,
+                            G.param = quote(fmcs$G.param), R.param = quote(fmcs$R.param))))
+gam.cs <- fmncss.sv$vparameters.table
+ld <- paste0("mbf(cs):Gen+mbf(dummy):Gen!", 1:11, "!fa1")
+gam.cs$Value[match(ld, gam.cs$Component)] <- init.cs[1:11]
+gam.cs$Constraint[match(ld, gam.cs$Component)] <- "U"
+gam.cs$Value[gam.cs$Component == "Gen:mbf(ns)"] <- init.cs[12]
+gam.cs$Value[gam.cs$Constraint == "B"] <- 0.00001
+gam.cs$Constraint[gam.cs$Constraint == "B"] <- "P"
+fmncss <- eval(as.call(c(as.list(fmncss.call), G.param = quote(gam.cs),
+                         R.param = quote(gam.cs))))
 fmncss <- update(fmncss, maxit = 10)
 
 full <- list(fm = fm, fmm = fmm, fmt = fmt, fmtm = fmtm, fmtb = fmtb,
@@ -332,7 +347,8 @@ auc.fmm <- 1207 * rrarea(theta.fmm, Psm.obj)
 auc.fmt <- 1207 * rrarea(theta.fmt, Ps.obj)
 auc.fmtm <- 1207 * rrarea(theta.fmtm, Psm.obj)
 
-theta.cs <- gencoef(fmncss, "Gen", "mbf(cs)")
+theta.cs <- predcoef(fmncss, "Gen", "ds", myds, as.matrix(Cspl[, -1]),
+                     drop = "Gen:dfac", pworkspace = "10Gb")
 ghat <- theta.cs %*% t(as.matrix(Cspl[, -1]))
 auc.ncss <- 1207 * apply(ghat, 1, function(g) area.ncss(QGobj(myds, g)))
 
@@ -431,9 +447,19 @@ mr.other <- lapply(list(fm = fm, fmt = fmt), function(m) {
 ## slope, the NCSS mbf(ns) (values at the knots Cs u) and the mbf(ds) B-spline
 tb6 <- splinebasis(QG(myds), Bspline(myds, 0, 1, 5, 3, xname = "ds"))
 cf6 <- fmncss$coefficients
-u.ns6 <- cf6$random[grep("^mbf\\(ns\\)_ds\\.[0-9]+$", rownames(cf6$random)), 1]
-u.ds6 <- cf6$random[grep("^mbf\\(ds\\)_ds\\.[0-9]+$", rownames(cf6$random)), 1]
-if (length(u.ds6) == 0) u.ds6 <- rep(0, 7)   # mbf(ds) removed (on the boundary)
+## The random effects stored for a model with a str() term can be
+## mislabelled, so each trend term is found from predictions at the 11
+## times (which determine its coefficients exactly): the term's values are
+## the prediction with it minus the prediction of the fixed effects alone.
+tm6 <- names(fmncss$G.param)
+pred6 <- function(keep)
+  asrpredict(fmncss, classify = "ds", levels = list(ds = myds), maxit = 1,
+             ignore = setdiff(tm6, keep), pworkspace = "10Gb")$pvals$predicted.value
+p0 <- pred6(character(0))
+Bs.dd.m <- as.matrix(Bs.dd[, -1])
+u.ns6 <- qr.solve(as.matrix(Cs[, -1]), pred6("mbf(ns)") - p0)
+u.ds6 <- if ("mbf(ds)" %in% tm6) qr.solve(Bs.dd.m, pred6("mbf(ds)") - p0) else
+  rep(0, ncol(Bs.dd.m))                      # mbf(ds) removed (on the boundary)
 xf <- seq(0, 1, length.out = 401)
 trend6 <- cf6$fixed["(Intercept)", 1] + cf6$fixed["ds", 1] * xf +
   as.vector(curvevalues(as.vector(as.matrix(Cs[, -1]) %*% u.ns6), QG(myds), xf)) +

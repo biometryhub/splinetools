@@ -226,6 +226,15 @@ intercept and slope block (see `?r4spline`).  If one linear term has no
 variety variance at all, `r1spline` fits the model exactly, without the
 ridge, on the basis with that column removed.
 
+Both forms are factor analytic: $\mathbf{G}_g =
+\boldsymbol\Lambda\boldsymbol\Lambda^T + \lambda^{-1}\mathrm{diag}(0, 0,
+\mathbf{I})$, with two factors (full rank) or one (reduced rank), specific
+variances zero for the intercept and slope, and the P-spline penalty
+$\lambda^{-1}$ as the common specific variance of the spline
+coefficients.  So they can also be fitted with the factor analytic models
+of `asreml`, with no `own` function and no ridge.  Model 5 below is fitted
+with `rrspline` and model 6 in the factor analytic form, to show both.
+
 A variance estimated on its boundary (`bound` = `"B"` in the `asreml`
 summary) makes the correlation between intercepts and slopes meaningless,
 although a value is still reported.  The starting values below check for
@@ -443,10 +452,24 @@ $k_c\tau_{1i} + \tau_{1i}(t - \bar{t}) = (k_c - \bar{t})\tau_{1i} +
 \tau_{1i}t$, $k$ is started at $k_c - \bar{t}$.  With $g_{11}$ started at
 $v_2$ and $\boldsymbol\sigma_{1s}$ near zero, the loadings start at
 $\boldsymbol\ell = v_2^{1/2}(k, 1, 0.001, \ldots)$, and $\lambda^{-1}$ at
-the `Gen:mbf(cs)` variance.  With $q = 11$ basis functions, `rrspline` is
-given $q + 1 = 12$ parameters: 11 loadings and $\lambda^{-1}$.  The
-correlation is only used if neither variance is on its boundary; if the
-intercept variance were, $k = 0$ (an ordinary value of the loadings).
+the `Gen:mbf(cs)` variance.  The correlation is only used if neither
+variance is on its boundary; if the intercept variance were, $k = 0$ (an
+ordinary value of the loadings).
+
+The reduced rank $\mathbf{G}_g = \boldsymbol\ell\boldsymbol\ell^T +
+\lambda^{-1}\mathrm{diag}(0, 0, \mathbf{I})$ is a factor analytic model
+with one factor, specific variances zero for the intercept and slope and
+a common specific variance $\lambda^{-1}$ for the NCSS coefficients.  It
+is fitted with standard `asreml` terms, with no `own` function and no
+ridge: `rr(11, 1)` (factor analytic, specific variances fixed at zero) for
+the 11 coefficients, through `str()` with a dummy `mbf` term of one zero
+column that gives the space for the factor, and `Gen:mbf(ns)` for
+$\lambda^{-1}\mathbf{I}$ on the NCSS coefficients (the same columns
+$\mathbf{Z}_s$).  The terms are written `mbf(cs):Gen`, so that the basis
+function is the outer index as `rr(11, 1):id(Gen)` requires; `str()` does
+not reorder them.  (The same model can be fitted with
+`Gen:own(mbf(cs), "rrspline", ...)` and 12 parameters, 11 loadings and
+$\lambda^{-1}$, which needs a small ridge.)
 
 
 ``` r
@@ -493,23 +516,38 @@ names(Cspl) <- c("ds", paste("ds", 1:11, sep = "."))
 
 
 ``` r
-fmncss <- asreml(gf ~ 1 + ds,
-                 random = ~ mbf(ns) + Gen:own(mbf(cs), "rrspline", init.cs,
-                                    type = c(rep("C", 11), "V"),
-                                    con = c(rep("U", 11), "P")) +
-                   Gen:dfac + at(dfac):Rep + at(dfac):Range +
-                   Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
-                   mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
-                   mbf(ds):mbf(ru):mbf(ra),
-                 residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
-                                  rep("V", dim(Bs.vh)[2]),
-                                  rep("P", dim(Bs.vh)[2])):Plot,
-                 mbf = list(cs = list(key = c("ds", "ds"), cov = "Cspl"),
-                            ns = list(key = c("ds", "ds"), cov = "Cs"),
-                            ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
-                            ru = list(key = c("run", "run"), cov = "Bs.ru"),
-                            ra = list(key = c("range", "range"), cov = "Bs.ra")),
-                 data = grainfill, maxit = 30, workspace = "10Gb")
+## one zero column: the space for the factor in rr(11, 1)
+Bs.dum1 <- data.frame(ds = Cs$ds, ds.1 = 0)
+fmncss.call <- quote(asreml(gf ~ 1 + ds,
+  random = ~ mbf(ns) +
+    str(~ mbf(cs):Gen + mbf(dummy):Gen, ~ rr(11, 1):id(Gen)) + Gen:mbf(ns) +
+    Gen:dfac + at(dfac):Rep + at(dfac):Range +
+    Plot + Plot:mbf(ds) + mbf(ds) + mbf(ru) + mbf(ra) +
+    mbf(ds):mbf(ru) + mbf(ds):mbf(ra) + mbf(ru):mbf(ra) +
+    mbf(ds):mbf(ru):mbf(ra),
+  residual = ~ own(dfac, "vh", rep(0.1, dim(Bs.vh)[2]),
+                   rep("V", dim(Bs.vh)[2]), rep("P", dim(Bs.vh)[2])):Plot,
+  mbf = list(cs = list(key = c("ds", "ds"), cov = "Cspl"),
+             dummy = list(key = c("ds", "ds"), cov = "Bs.dum1"),
+             ns = list(key = c("ds", "ds"), cov = "Cs"),
+             ds = list(key = c("ds", "ds"), cov = "Bs.dd"),
+             ru = list(key = c("run", "run"), cov = "Bs.ru"),
+             ra = list(key = c("range", "range"), cov = "Bs.ra")),
+  data = grainfill, maxit = 50, workspace = "10Gb"))
+
+## starting values: the loadings and lambda^{-1} from init.cs, the other
+## terms from the translation invariant fit
+fmncss.sv <- eval(as.call(c(as.list(fmncss.call), start.values = TRUE,
+                            G.param = quote(fmcs$G.param), R.param = quote(fmcs$R.param))))
+gam.cs <- fmncss.sv$vparameters.table
+ld <- paste0("mbf(cs):Gen+mbf(dummy):Gen!", 1:11, "!fa1")
+gam.cs$Value[match(ld, gam.cs$Component)] <- init.cs[1:11]
+gam.cs$Constraint[match(ld, gam.cs$Component)] <- "U"
+gam.cs$Value[gam.cs$Component == "Gen:mbf(ns)"] <- init.cs[12]
+gam.cs$Value[gam.cs$Constraint == "B"] <- 0.00001
+gam.cs$Constraint[gam.cs$Constraint == "B"] <- "P"
+fmncss <- eval(as.call(c(as.list(fmncss.call), G.param = quote(gam.cs),
+                         R.param = quote(gam.cs))))
 fmncss <- update(fmncss, maxit = 10)
 ```
 
@@ -555,7 +593,7 @@ data.frame(full = sapply(full, function(m) m$loglik),
 ## fmt    -1498.787 -1498.780      25        0
 ## fmtm   -1498.888 -1498.780      25        0
 ## fmtb   -1397.584 -1397.547      24        0
-## fmncss -1488.251 -1488.251      25        0
+## fmncss -1488.484 -1488.251      24        1
 red$fmtb$call$random
 ## ~mbf(zs) + Gen:own(mbf(as), "rrspline", init = init, type = c(rep("C", 
 ##     13), rep("V", 3)), con = c(rep("U", 13), rep("P", 3))) + 
@@ -582,13 +620,13 @@ library(stringr)   # used by icREML
 ic <- lmmtools::icREML(list(fm = fm, fmm = fmm, fmt = fmt, fmtm = fmtm,
                             fmtb = fmtb, fmncss = fmncss))
 ic
-##    model res.loglik full.loglik p  q b      AIC      BIC
-## 1     fm  -1514.590   -1513.413 2 18 1 3066.825 3177.263
-## 2    fmm  -1578.752   -1577.594 2 16 1 3191.189 3290.582
-## 3    fmt  -1498.780   -1497.597 2 17 1 3033.194 3138.109
-## 4   fmtm  -1498.780   -1497.597 2 17 1 3033.194 3138.109
-## 5   fmtb  -1397.547   -1396.331 2 30 1 2856.662 3033.362
-## 6 fmncss  -1488.251   -1489.893 2 25 1 3033.786 3182.877
+##    model res.loglik full.loglik p  q  b      AIC      BIC
+## 1     fm  -1514.590   -1513.413 2 18  1 3066.825 3177.263
+## 2    fmm  -1578.752   -1577.594 2 16  1 3191.189 3290.582
+## 3    fmt  -1498.780   -1497.597 2 17  1 3033.194 3138.109
+## 4   fmtm  -1498.780   -1497.597 2 17  1 3033.194 3138.109
+## 5   fmtb  -1397.547   -1396.331 2 30  1 2856.662 3033.362
+## 6 fmncss  -1488.251   -1489.893 2 25 13 3033.786 3182.877
 ```
 
 Models 1 and 2 differ only in the origin of time, yet their REML
@@ -878,11 +916,14 @@ auc.fmtm <- 1207 * rrarea(theta.fmtm, Psm.obj)
 For model 6 the variety curves are natural cubic splines with knots at
 the 11 times.  The values of each curve at the knots are formed from
 its coefficients, and `area.ncss` (with `QGobj`) gives the exact area
-under the spline.
+under the spline.  The coefficients on $[1, t, \mathbf{Z}_s]$ come from
+`predcoef`, which finds both variety terms of the factor analytic form
+(`mbf(cs):Gen + ...` and `Gen:mbf(ns)`).
 
 
 ``` r
-theta.cs <- gencoef(fmncss, "Gen", "mbf(cs)")
+theta.cs <- predcoef(fmncss, "Gen", "ds", myds, as.matrix(Cspl[, -1]),
+                     drop = "Gen:dfac", pworkspace = "10Gb")
 ghat <- theta.cs %*% t(as.matrix(Cspl[, -1]))
 auc.ncss <- 1207 * apply(ghat, 1, function(g) area.ncss(QGobj(myds, g)))
 ```
@@ -1244,9 +1285,13 @@ has the fixed intercept and slope and the `mbf(ds)` B-spline.
 `splinebasis` combines a `QG` object (the natural cubic spline, whose
 coefficients are its values at the knots) with the B-spline.  The
 combined basis has more columns than there are times, so the total
-curves cannot be recovered from predictions at the 11 times; instead
-they are formed from the fitted coefficients on a fine grid, where they
-lie exactly in the span of the basis.
+curves cannot be recovered from predictions at the 11 times in one
+step; instead each part (the variety curves, the `mbf(ns)` and `mbf(ds)`
+terms of the trend) is recovered from its own predictions at the 11
+times, and the total curves are formed on a fine grid, where they lie
+exactly in the span of the basis.  (The random effects stored in the
+fitted object are not used: with a `str()` term they can be
+mislabelled.)
 
 
 ``` r
@@ -1260,9 +1305,19 @@ mr.other <- lapply(list(fm = fm, fmt = fmt), function(m) {
 ## slope, the NCSS mbf(ns) (values at the knots Cs u) and the mbf(ds) B-spline
 tb6 <- splinebasis(QG(myds), Bspline(myds, 0, 1, 5, 3, xname = "ds"))
 cf6 <- fmncss$coefficients
-u.ns6 <- cf6$random[grep("^mbf\\(ns\\)_ds\\.[0-9]+$", rownames(cf6$random)), 1]
-u.ds6 <- cf6$random[grep("^mbf\\(ds\\)_ds\\.[0-9]+$", rownames(cf6$random)), 1]
-if (length(u.ds6) == 0) u.ds6 <- rep(0, 7)   # mbf(ds) removed (on the boundary)
+## The random effects stored for a model with a str() term can be
+## mislabelled, so each trend term is found from predictions at the 11
+## times (which determine its coefficients exactly): the term's values are
+## the prediction with it minus the prediction of the fixed effects alone.
+tm6 <- names(fmncss$G.param)
+pred6 <- function(keep)
+  asrpredict(fmncss, classify = "ds", levels = list(ds = myds), maxit = 1,
+             ignore = setdiff(tm6, keep), pworkspace = "10Gb")$pvals$predicted.value
+p0 <- pred6(character(0))
+Bs.dd.m <- as.matrix(Bs.dd[, -1])
+u.ns6 <- qr.solve(as.matrix(Cs[, -1]), pred6("mbf(ns)") - p0)
+u.ds6 <- if ("mbf(ds)" %in% tm6) qr.solve(Bs.dd.m, pred6("mbf(ds)") - p0) else
+  rep(0, ncol(Bs.dd.m))                      # mbf(ds) removed (on the boundary)
 xf <- seq(0, 1, length.out = 401)
 trend6 <- cf6$fixed["(Intercept)", 1] + cf6$fixed["ds", 1] * xf +
   as.vector(curvevalues(as.vector(as.matrix(Cs[, -1]) %*% u.ns6), QG(myds), xf)) +
@@ -1271,7 +1326,7 @@ tot6 <- sweep(curvevalues(ghat, QG(myds), xf), 2, trend6, "+")
 A6 <- tb6$fun(xf)
 theta6 <- tot6 %*% t(solve(crossprod(A6), t(A6)))
 max(abs(theta6 %*% t(A6) - tot6))    # the total curves are in the span
-## [1] 5.974847e-10
+## [1] 6.081393e-10
 mr.other$fmncss <- curvefeatures(theta6, tb6, feature = "maxrate")[gens, ]
 
 mr.cor <- rbind(
@@ -1279,7 +1334,7 @@ mr.cor <- rbind(
   rate = sapply(mr.other, function(f) cor(f$value / 1207, mr[gens, "rate"])))
 round(mr.cor, 3)
 ##         fm   fmt fmncss
-## time 0.914 0.903  0.279
+## time 0.914 0.903  0.280
 ## rate 0.948 0.959  0.964
 ```
 
