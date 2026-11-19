@@ -55,7 +55,10 @@ Random regression coefficients for each level of a factor, from predictions
 Finds the coefficients of each level's curve (usually each genotype's
 genetic curve) on a given basis, from \code{predict}.  The genetic
 curves are predicted at the values \code{x}, keeping every random term
-whose name starts with \code{factor} (except those in \code{drop}) and
+that involves \code{factor} wherever it appears in the term, for
+example \code{Gen:mbf(zs)}, \code{str(~ Gen + Gen:ds, ...)} or the
+factor analytic \code{str(~ mbf(as):Gen + mbf(dummy):Gen, ...)}
+(except those in \code{drop}), and
 ignoring all other random terms; the fixed effects part, which is
 common to all levels, is then subtracted.  Because each curve lies in
 the space spanned by the basis, the coefficients are recovered exactly

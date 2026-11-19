@@ -206,6 +206,21 @@ fmncss <- asreml(gf ~ 1 + ds,
                  data = grainfill, maxit = 30, workspace = "10Gb")
 fmncss <- update(fmncss, maxit = 10)
 
+full <- list(fm = fm, fmm = fmm, fmt = fmt, fmtm = fmtm, fmtb = fmtb,
+             fmncss = fmncss)
+red <- lapply(full, function(m)
+  asrreduce(asrrefit(m, trace = FALSE, envir = globalenv()), own = c(vh = "Bs"),
+            envir = globalenv()))
+data.frame(full = sapply(full, function(m) m$loglik),
+           reduced = sapply(red, function(m) m$loglik),
+           removed = sapply(red, function(m) length(attr(m, "removed"))),
+           boundary = sapply(red, function(m)
+             sum(summary(m)$varcomp$bound %in% c("B", "S"))))
+red$fmtb$call$random
+red$fmtb$call$residual
+fm <- red$fm; fmm <- red$fmm; fmt <- red$fmt; fmtm <- red$fmtm
+fmtb <- red$fmtb; fmncss <- red$fmncss
+
 library(stringr)   # used by icREML
 ic <- lmmtools::icREML(list(fm = fm, fmm = fmm, fmt = fmt, fmtm = fmtm,
                             fmtb = fmtb, fmncss = fmncss))
@@ -245,6 +260,7 @@ cf.fixed <- fmtb$coefficients$fixed
 cf.random <- fmtb$coefficients$random
 u.zs <- cf.random[grep("^mbf\\(zs\\)_ds\\.[0-9]+$", rownames(cf.random)), 1]
 u.ds <- cf.random[grep("^mbf\\(ds\\)_ds\\.[0-9]+$", rownames(cf.random)), 1]
+if (length(u.ds) == 0) u.ds <- rep(0, 7)   # mbf(ds) removed (on the boundary)
 theta.trend <- matrix(c(cf.fixed["(Intercept)", 1], cf.fixed["ds", 1], u.zs),
                       nrow = 1)
 Bs.grid <- as.matrix(Bspline(tgrid, 0, 1, 5, 3, xname = "ds")$Bs[, -1])
@@ -270,7 +286,12 @@ ggplot(long(full.rates), aes(x = dc, y = value, group = Gen)) +
 
 vc.tb <- summary(fmtb)$varcomp
 alpha.hat <- vc.tb$component[grep("^dfac:Plot!dfac\\.", rownames(vc.tb))]
+## the basis functions used by the (possibly reduced) residual variance function
+vh.name <- sub('^.*own\\(dfac, "([^"]+)".*$', "\\1",
+               paste(deparse(fmtb$call$residual), collapse = ""))
+vh.cols <- colnames(environment(get(vh.name))$args$Bs)
 Bs.vh.grid <- as.matrix(Bspline(1207 * tgrid, 0, 1207, 3, 3, xname = "dc")$Bs[, -1])
+Bs.vh.grid <- Bs.vh.grid[, vh.cols, drop = FALSE]
 ggplot(data.frame(dc = 1207 * tgrid,
                   variance = as.vector(Bs.vh.grid %*% alpha.hat)),
        aes(x = dc, y = variance)) +
@@ -363,7 +384,7 @@ ggplot(td, aes(x = dc, y = cor, colour = model)) +
 tb <- splinebasis(Ps.obj, Bspline(myds, 0, 1, 5, 3, xname = "ds"))
 tb
 tot <- predcoef(fmtb, "Gen", "ds", myds, tb$fun(myds), drop = "Gen:dfac",
-                total = c("mbf(zs)", "mbf(ds)"), vcov = TRUE,
+                total = intersect(c("mbf(zs)", "mbf(ds)"), names(fmtb$G.param)), vcov = TRUE,
                 pworkspace = "10Gb")
 ## the same curves as trend + variety curve above (up to the single
 ## iteration used by predict)
@@ -402,7 +423,7 @@ summary(lim.diff)
 
 mr.other <- lapply(list(fm = fm, fmt = fmt), function(m) {
   th <- predcoef(m, "Gen", "ds", myds, tb$fun(myds), drop = "Gen:dfac",
-                 total = c("mbf(zs)", "mbf(ds)"), pworkspace = "10Gb")
+                 total = intersect(c("mbf(zs)", "mbf(ds)"), names(m$G.param)), pworkspace = "10Gb")
   curvefeatures(th, tb, feature = "maxrate")[gens, ]
 })
 
@@ -412,6 +433,7 @@ tb6 <- splinebasis(QG(myds), Bspline(myds, 0, 1, 5, 3, xname = "ds"))
 cf6 <- fmncss$coefficients
 u.ns6 <- cf6$random[grep("^mbf\\(ns\\)_ds\\.[0-9]+$", rownames(cf6$random)), 1]
 u.ds6 <- cf6$random[grep("^mbf\\(ds\\)_ds\\.[0-9]+$", rownames(cf6$random)), 1]
+if (length(u.ds6) == 0) u.ds6 <- rep(0, 7)   # mbf(ds) removed (on the boundary)
 xf <- seq(0, 1, length.out = 401)
 trend6 <- cf6$fixed["(Intercept)", 1] + cf6$fixed["ds", 1] * xf +
   as.vector(curvevalues(as.vector(as.matrix(Cs[, -1]) %*% u.ns6), QG(myds), xf)) +

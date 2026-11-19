@@ -17,6 +17,15 @@
   session.
 * `asrpredict()` calls `predict()` with the options the model was fitted
   with; `splcheck()` reports `spl()` terms and their limitations.
+* `asrrefit()` releases variance components that `asreml` has fixed on the
+  boundary and refits until the REML log-likelihood is stable;
+  `asrreduce()` then removes the components that stay there (keeping only
+  the needed levels of `at()` terms).  Two fits of the same model that had
+  stopped on different faces of the boundary then agree, and no arbitrary
+  fixed values enter the predictions.
+* `predcoef()` finds the terms of the factor wherever it appears in a term
+  name, so it also works with factor analytic forms such as
+  `str(~ mbf(as):Gen + mbf(dummy):Gen, ~ rr(8, 2):id(Gen))`.
 * Data set `grainfill`.
 
 ## Corrections

@@ -212,7 +212,10 @@ gencoef <- function(asr, factor = "Gen", terms = NULL) {
 ##' Finds the coefficients of each level's curve (usually each genotype's
 ##' genetic curve) on a given basis, from \code{predict}.  The genetic
 ##' curves are predicted at the values \code{x}, keeping every random term
-##' whose name starts with \code{factor} (except those in \code{drop}) and
+##' that involves \code{factor} wherever it appears in the term, for
+##' example \code{Gen:mbf(zs)}, \code{str(~ Gen + Gen:ds, ...)} or the
+##' factor analytic \code{str(~ mbf(as):Gen + mbf(dummy):Gen, ...)}
+##' (except those in \code{drop}), and
 ##' ignoring all other random terms; the fixed effects part, which is
 ##' common to all levels, is then subtracted.  Because each curve lies in
 ##' the space spanned by the basis, the coefficients are recovered exactly
@@ -269,7 +272,7 @@ predcoef <- function(asr, factor = "Gen", xname, x, basis, drop = NULL,
     if (nrow(basis) != length(x)) stop("basis must have one row for each value of x.\n")
     if (qr(basis)$rank < ncol(basis)) stop("basis does not have full column rank at x.\n")
     tm <- names(asr$G.param)
-    gen <- tm[startsWith(tm, factor) & !(tm %in% drop)]
+    gen <- tm[.hasfactor(tm, factor) & !(tm %in% drop)]
     bad <- setdiff(total, tm)
     if (length(bad) > 0) stop("terms in total not in the model: ", paste(bad, collapse = ", "), ".\n")
     st <- .splinfo(asr)
@@ -317,4 +320,15 @@ predcoef <- function(asr, factor = "Gen", xname, x, basis, drop = NULL,
     K <- kronecker(diag(length(levs)), P)
     V <- K %*% as.matrix(pr$vcov) %*% t(K)
     list(coef = theta, vcov = (V + t(V)) / 2)
+}
+
+## TRUE for the model terms (names of G.param) that involve the factor: the
+## factor is one of the names in the term, whatever its position, for
+## example "Gen", "Gen:mbf(zs)", "Gen+Gen:ds" (str) or
+## "mbf(as):Gen+mbf(dummy):Gen" (a factor analytic str term)
+.hasfactor <- function(terms, factor) {
+    vapply(terms, function(t) {
+        tok <- strsplit(gsub("[\"']", "", t), "[^A-Za-z0-9._]+")[[1]]
+        factor %in% tok
+    }, logical(1), USE.NAMES = FALSE)
 }

@@ -1,0 +1,53 @@
+test_that(".reducedterms keeps the positive levels of at() terms", {
+  labels <- c("mbf(zs)", "at(dfac):Rep", "Plot", "mbf(ds):mbf(ru)", "Gen:dfac",
+              "str(~Gen + Gen:ds, ~corh(2):id(Gen))")
+  comp <- c("mbf(zs)", "at(dfac, '0'):Rep", "at(dfac, '189'):Rep", "at(dfac, '610'):Rep",
+            "Plot", "mbf(ds):mbf(ru)", "Gen:dfac",
+            "Gen+Gen:ds!corh(2)!cor", "Gen+Gen:ds!corh(2)_1", "Gen+Gen:ds!corh(2)_2")
+  bound <- c("P", "B", "P", "P", "B", "P", "S", "U", "B", "P")
+  r <- splinetools:::.reducedterms(labels, comp, bound)
+  expect_equal(r$labels, c("mbf(zs)", "at(dfac, c('189', '610')):Rep", "mbf(ds):mbf(ru)",
+                           "str(~Gen + Gen:ds, ~corh(2):id(Gen))"))
+  expect_setequal(r$removed, c("at(dfac, '0'):Rep", "Plot", "Gen:dfac"))
+})
+
+test_that(".reducedterms drops an at() term with no positive level, and respects codes", {
+  labels <- c("at(dfac):Range", "Plot")
+  comp <- c("at(dfac, '0'):Range", "at(dfac, '70'):Range", "Plot")
+  bound <- c("B", "B", "S")
+  r <- splinetools:::.reducedterms(labels, comp, bound)
+  expect_equal(r$labels, character(0))
+  r2 <- splinetools:::.reducedterms(labels, comp, bound, codes = "B")
+  expect_equal(r2$labels, "Plot")
+})
+
+test_that(".reducedterms leaves an at() term that already selects levels", {
+  labels <- "at(dfac, c('1', '2')):Rep"
+  r <- splinetools:::.reducedterms(labels, "at(dfac, '1'):Rep", "B")
+  expect_equal(r$labels, labels)
+})
+
+test_that(".hasfactor finds the factor anywhere in a term name", {
+  tm <- c("mbf(zs)", "Gen", "Gen:mbf(zs)", "Gen+Gen:ds", "mbf(as):Gen+mbf(dummy):Gen",
+          "Gen:dfac", "at(dfac, '189'):Rep", "Genotype:ds", "Gen:mbf(as)")
+  expect_equal(splinetools:::.hasfactor(tm, "Gen"),
+               c(FALSE, TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, TRUE))
+})
+
+test_that(".ownrows picks the parameters of an own() term", {
+  comp <- c("dfac:Plot!R", "dfac:Plot!dfac.1", "dfac:Plot!dfac.12", "Gen:mbf(as)!mbf(as).3",
+            "at(dfac, '0'):Rep", "dfac.2")
+  expect_equal(splinetools:::.ownrows(comp, "dfac"), c(FALSE, TRUE, TRUE, FALSE, FALSE, FALSE))
+  expect_equal(splinetools:::.ownrows(comp, "mbf(as)"), c(FALSE, FALSE, FALSE, TRUE, FALSE, FALSE))
+  expect_equal(splinetools:::.ownrows(comp, character(0)), rep(FALSE, 6))
+})
+
+test_that(".findown and .replaceown edit the own() call in a formula", {
+  f <- ~ own(dfac, "vh", rep(0.1, 5), rep("V", 5), rep("P", 5)):Plot
+  oc <- splinetools:::.findown(f, "vh")
+  expect_identical(oc[[3]], "vh")
+  new <- oc; new[[3]] <- "vh.r"; new[[4]] <- c(1, 2, 3)
+  g <- splinetools:::.replaceown(f, "vh", new)
+  expect_identical(splinetools:::.findown(g, "vh.r")[[4]], c(1, 2, 3))
+  expect_null(splinetools:::.findown(g, "vh"))
+})
