@@ -46,7 +46,8 @@ Each is available as HTML and PDF:
 - **Adaptive splines**: adaptive B-splines, P-splines and NCSS.
 - **Random regression splines**: genotype curves for grain fill in wheat
   (data set `grainfill`), invariance of the models, areas under the
-  curves and the maximum rate of grain fill.
+  curves and the maximum rate of grain fill. The methods are those of
+  Verbyla and Rebetzke (2026).
 
 ```r
 browseVignettes("splinetools")
@@ -54,6 +55,11 @@ browseVignettes("splinetools")
 
 The analysis code of each vignette is installed with the package, for
 example `system.file("scripts", "rrsplines.R", package = "splinetools")`.
+
+## Reference
+
+Verbyla, A. P. and Rebetzke, G. J. (2026). Random regression splines for
+modelling longitudinal data: an invariant formulation. In preparation.
 
 ## Author
 
