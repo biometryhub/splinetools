@@ -38,6 +38,9 @@ asrpredict <- function(object, ...) {
         aso <- utils::getFromNamespace("asreml.options", "asreml")
         old <- aso()
         on.exit(try(do.call(aso, old), silent = TRUE), add = TRUE)
+        ## asreml 4.3 stores options in the fit (denDF, wald, ...) that
+        ## asreml.options() does not accept; set only the ones it knows
+        opts <- opts[names(opts) %in% names(old)]
         ok <- try(do.call(aso, opts), silent = TRUE)
         if (inherits(ok, "try-error"))
             warning("could not restore the options of the fit; using the current options.",

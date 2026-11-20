@@ -26,6 +26,17 @@
 * `predcoef()` finds the terms of the factor wherever it appears in a term
   name, so it also works with factor analytic forms such as
   `str(~ mbf(as):Gen + mbf(dummy):Gen, ~ rr(8, 2):id(Gen))`.
+* `asrpev()` gives the estimated effects of any model terms and their joint
+  prediction error variance from the coefficient matrix of the mixed model
+  equations (`asreml.options(Cmatrix = TRUE)`, asreml 4.3 or later), by a
+  sparse Cholesky factorisation.  Given the terms' bases at any values, it
+  returns each genotype's curves there, or their coefficients on a basis
+  as `predcoef()` does, with the full variance matrix: no `predict()`, no
+  restriction to values in the data, and no limit on the dimension of the
+  basis.
+* `asrpredict()` works with asreml 4.3, which stores options in the fit
+  (`denDF`, `wald`, ...) that `asreml.options()` does not accept; before,
+  the fit's options were then silently not restored.
 * Data set `grainfill`.
 
 ## Corrections

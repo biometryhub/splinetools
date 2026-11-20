@@ -19,6 +19,7 @@ Imports:
     cubature,
     lmmtools,
     MASS,
+    Matrix,
     stats,
     utils
 Remotes:
