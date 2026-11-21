@@ -34,6 +34,12 @@
   as `predcoef()` does, with the full variance matrix: no `predict()`, no
   restriction to values in the data, and no limit on the dimension of the
   basis.
+* `asrpev()` handles models with a `str()` term, whose effects asreml (4.2
+  and 4.3) can label wrongly. Such a fit must also have
+  `asreml.options(design = TRUE)`: the effects are then identified from
+  the content of their design matrix columns, not from their labels, and the
+  components of a `str()` term (for example `Gen`, `Gen:ds`) can be used in
+  curves.
 * `asrpredict()` works with asreml 4.3, which stores options in the fit
   (`denDF`, `wald`, ...) that `asreml.options()` does not accept; before,
   the fit's options were then silently not restored.

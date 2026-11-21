@@ -4,7 +4,14 @@
 \alias{asrpev}
 \title{Joint prediction error variance of effects from the coefficient matrix}
 \usage{
-asrpev(asr, terms = NULL, factor = "Gen", design = NULL, basis = NULL)
+asrpev(
+  asr,
+  terms = NULL,
+  factor = "Gen",
+  design = NULL,
+  basis = NULL,
+  envir = parent.frame()
+)
 }
 \arguments{
 \item{asr}{a fitted \code{asreml} object, fitted with
@@ -25,6 +32,10 @@ each term in the curves (see Details)}
 for the curves' coefficients on that basis, as from
 \code{\link{predcoef}}, for example \code{tb$fun(x)} for a
 \code{\link{splinebasis}} \code{tb}}
+
+\item{envir}{the environment in which to find the data and the
+\code{mbf} covariate data frames named in the call (used only when the
+fit has a design matrix)}
 }
 \value{
 Without \code{design}, a list with \code{coef}, the named vector
@@ -71,10 +82,22 @@ the dimension of the basis.
 \note{
 The effects are matched to terms through \code{asr$noeff}.  A model
 with a singular relationship matrix (\code{singG = "PSD"}) has extra
-constraint equations in \eqn{C} and is not handled.  The effects of a
-\code{str()} term are not stored in an order that matches their names
-(see \code{\link{gencoef}}), so \code{str()} terms are not allowed with
-\code{design}.
+constraint equations in \eqn{C} and is not handled.
+
+In some models with a \code{str()} term, asreml (4.2 and 4.3) labels
+the effects wrongly: the values in \code{coefficients$random}, the rows
+of \code{Cmatrix} and the columns of the design matrix are consistent
+with each other, but their labels are displaced (see
+\code{\link{gencoef}}).  A model with a \code{str()} term must therefore
+be fitted with \code{asreml.options(design = TRUE)} as well: the effects
+of the terms wanted are then identified from the content of their
+design matrix columns (factor and \code{at()} indicators, \code{mbf()}
+covariates, numeric covariates and their products), not from their
+labels, and a message reports any labels corrected.  The components of a
+\code{str()} term are given as separate terms, for example \code{Gen}
+and \code{Gen:ds} for \code{str(~ Gen + Gen:ds, ...)}.  This needs the
+data and the \code{mbf} covariate data frames, found from the call in
+\code{envir}.
 }
 \seealso{
 \code{\link{predcoef}}, \code{\link{curvefeatures}}, \code{\link{rrarea}}

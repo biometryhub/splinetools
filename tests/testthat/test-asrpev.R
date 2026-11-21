@@ -59,3 +59,42 @@ test_that("asrpev reproduces Cfixed and predict(), and evaluates curves anywhere
   expect_error(asrpev(fm, factor = "Gen", design = list("mbf(B)" = Bfun(xs)[, 1:5], Gen = 1)),
                "columns")
 })
+
+test_that("asrpev identifies str() effects from the design matrix when asreml mislabels them", {
+  skip_if_not_installed("asreml")
+  skip_if(utils::packageVersion("asreml") < "4.3", "Cmatrix needs asreml 4.3 or later")
+  suppressWarnings(suppressMessages(library(asreml)))
+  old <- asreml::asreml.options()
+  on.exit(do.call(asreml::asreml.options, old))
+  ## the VSNi example: Block before str(), Block:xf listed before xf
+  set.seed(20261119)
+  ng <- 40
+  d <- expand.grid(Gen = factor(sprintf("G%02d", 1:ng)), x = 0:4, Rep = factor(1:2))
+  d$Block <- factor(paste0("B", (as.integer(d$Rep) - 1) * 4 + as.integer(d$Gen) %% 4 + 1))
+  d$xf <- factor(d$x)
+  ab <- matrix(rnorm(2 * ng), ng) %*% chol(matrix(c(1, 0.6, 0.6, 0.5), 2))
+  d$y <- 10 + 2 * d$x + ab[as.integer(d$Gen), 1] + ab[as.integer(d$Gen), 2] * d$x +
+    rnorm(8, sd = 0.7)[as.integer(d$Block)] + rnorm(5, sd = 0.5)[as.integer(d$xf)] +
+    rnorm(40, sd = 0.3)[(as.integer(d$Block) - 1) * 5 + as.integer(d$xf)] + rnorm(nrow(d), sd = 0.5)
+  asreml::asreml.options(trace = FALSE, Cmatrix = TRUE, design = FALSE)
+  rnd <- ~ Block + str(~ Gen + Gen:x, ~ us(2):id(Gen)) + Block:xf + xf
+  f0 <- suppressWarnings(asreml::asreml(y ~ 1 + x, random = rnd, data = d))
+  expect_error(asrpev(f0, "Block"), "design = TRUE")
+  asreml::asreml.options(design = TRUE)
+  f <- suppressWarnings(asreml::asreml(y ~ 1 + x, random = rnd, data = d))
+  tm <- names(f$G.param)
+  expect_message(ap <- asrpev(f, "Block"), "labels were wrong")
+  pr <- suppressWarnings(predict(f, classify = "Block", ignore = setdiff(tm, "Block"), maxit = 1, vcov = TRUE))
+  p0 <- suppressWarnings(predict(f, classify = "Block", ignore = tm, maxit = 1)$pvals$predicted.value)
+  b <- ap$coef[paste0("Block_", pr$pvals$Block)]
+  expect_equal(unname(b), pr$pvals$predicted.value - p0, tolerance = 1e-3)
+  ## curves from the str() components
+  grid <- c(0, 1.5, 4)
+  cv <- suppressMessages(asrpev(f, factor = "Gen",
+                                design = list("(Intercept)" = 1, x = grid, Gen = 1, "Gen:x" = grid)))
+  pg <- suppressWarnings(predict(f, classify = "Gen:x", levels = list(x = grid),
+                                 ignore = c("Block", "Block:xf", "xf"), maxit = 1, vcov = TRUE))
+  o <- order(pg$pvals$Gen, pg$pvals$x)
+  expect_equal(as.vector(t(cv$coef[levels(d$Gen), ])), pg$pvals$predicted.value[o], tolerance = 1e-3)
+  expect_equal(unname(cv$vcov), unname(as.matrix(pg$vcov)[o, o]), tolerance = 1e-3)
+})

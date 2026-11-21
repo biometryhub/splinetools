@@ -47,6 +47,9 @@
 ##' for the curves' coefficients on that basis, as from
 ##' \code{\link{predcoef}}, for example \code{tb$fun(x)} for a
 ##' \code{\link{splinebasis}} \code{tb}
+##' @param envir the environment in which to find the data and the
+##' \code{mbf} covariate data frames named in the call (used only when the
+##' fit has a design matrix)
 ##' @return Without \code{design}, a list with \code{coef}, the named vector
 ##' of effects, \code{vcov}, their PEV matrix, and \code{term}, the term of
 ##' each effect.  With \code{design}, a list with \code{coef}, a matrix with
@@ -56,20 +59,40 @@
 ##' within each, as from \code{\link{predcoef}}.
 ##' @note The effects are matched to terms through \code{asr$noeff}.  A model
 ##' with a singular relationship matrix (\code{singG = "PSD"}) has extra
-##' constraint equations in \eqn{C} and is not handled.  The effects of a
-##' \code{str()} term are not stored in an order that matches their names
-##' (see \code{\link{gencoef}}), so \code{str()} terms are not allowed with
-##' \code{design}.
+##' constraint equations in \eqn{C} and is not handled.
+##'
+##' In some models with a \code{str()} term, asreml (4.2 and 4.3) labels
+##' the effects wrongly: the values in \code{coefficients$random}, the rows
+##' of \code{Cmatrix} and the columns of the design matrix are consistent
+##' with each other, but their labels are displaced (see
+##' \code{\link{gencoef}}).  A model with a \code{str()} term must therefore
+##' be fitted with \code{asreml.options(design = TRUE)} as well: the effects
+##' of the terms wanted are then identified from the content of their
+##' design matrix columns (factor and \code{at()} indicators, \code{mbf()}
+##' covariates, numeric covariates and their products), not from their
+##' labels, and a message reports any labels corrected.  The components of a
+##' \code{str()} term are given as separate terms, for example \code{Gen}
+##' and \code{Gen:ds} for \code{str(~ Gen + Gen:ds, ...)}.  This needs the
+##' data and the \code{mbf} covariate data frames, found from the call in
+##' \code{envir}.
 ##' @seealso \code{\link{predcoef}}, \code{\link{curvefeatures}}, \code{\link{rrarea}}
 ##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
 ##' @export
 ##'
-asrpev <- function(asr, terms = NULL, factor = "Gen", design = NULL, basis = NULL) {
+asrpev <- function(asr, terms = NULL, factor = "Gen", design = NULL, basis = NULL,
+                   envir = parent.frame()) {
     C <- asr$Cmatrix
     if (is.null(C))
         stop("the fit has no Cmatrix; refit with asreml.options(Cmatrix = TRUE) ",
              "(asreml 4.3 or later).\n")
-    eff <- .asreffects(asr, C)
+    want <- if (is.null(design)) terms else names(design)
+    if (is.null(asr$design) && any(grepl("+", names(asr$noeff), fixed = TRUE)))
+        stop("the model has a str() term, and asreml may then label the effects wrongly: ",
+             "refit with asreml.options(design = TRUE), so that the effects can be ",
+             "identified from the design matrix.\n")
+    if (!is.null(asr$design)) {
+        eff <- .contenteffects(asr, C, want, envir)
+    } else eff <- .asreffects(asr, C)
     if (is.null(design)) {
         if (is.null(terms)) stop("give terms, or design.\n")
         bad <- setdiff(terms, eff$term)
@@ -78,6 +101,7 @@ asrpev <- function(asr, terms = NULL, factor = "Gen", design = NULL, basis = NUL
                  "; the terms are ", paste(unique(eff$term), collapse = ", "), ".\n")
         S <- which(eff$term %in% terms)
         V <- .Cinvblock(C, S) * asr$sigma2
+        dimnames(V) <- list(eff$label[S], eff$label[S])
         return(list(coef = stats::setNames(eff$value[S], eff$label[S]), vcov = V,
                     term = eff$term[S]))
     }
@@ -98,7 +122,8 @@ asrpev <- function(asr, terms = NULL, factor = "Gen", design = NULL, basis = NUL
     if (length(ftm) == 0) stop("no term in design involves ", factor, ".\n")
     if (any(grepl("+", ftm, fixed = TRUE)))
         stop("str() terms (", paste(ftm[grepl("+", ftm, fixed = TRUE)], collapse = ", "),
-             ") cannot be used: their effects do not match their names.\n")
+             ") cannot be used as a whole: give their component terms ",
+             "(fitted with asreml.options(design = TRUE)).\n")
 
     ## the columns of L (rows: level x value) for each term
     rows <- cols <- vals <- list(); S <- integer(0); levs <- NULL
@@ -194,6 +219,105 @@ asrpev <- function(asr, terms = NULL, factor = "Gen", design = NULL, basis = NUL
         stop("the rows of Cmatrix do not follow the order of noeff (for example ",
              lab[which(!ok)[1]], " in term ", term[which(!ok)[1]], ").\n")
     list(label = lab, term = term, value = value)
+}
+
+## The effects in the order of C, identified from the design matrix
+## (asreml.options(design = TRUE)) rather than from asreml's labels, which are
+## wrong for some models with a str() term (asreml 4.2 and 4.3). The design
+## matrix and C carry the same labels, so a design column maps to a row of C
+## by its label even when that label is wrong; the column's content then gives
+## the effect's true identity. Each label of the wanted terms is turned into
+## the column it implies (factor indicators, at() indicators, mbf() covariate
+## columns, numeric covariates and their products) and found in the design
+## matrix. Values are taken by position, as they are stored with C.
+.contenteffects <- function(asr, C, terms, envir) {
+    W <- asr$design
+    lab <- rownames(C)
+    p <- match(colnames(W), lab)
+    if (is.null(lab) || anyNA(p) || anyDuplicated(p) || ncol(W) != length(lab))
+        stop("the columns of the design matrix do not match the rows of Cmatrix.\n")
+    data <- eval(asr$call$data, envir)
+    if (nrow(W) != nrow(data))
+        stop("the design matrix has ", nrow(W), " rows but the data have ", nrow(data), ".\n")
+    mbf <- if (is.null(asr$call$mbf)) list() else eval(asr$call$mbf, envir)
+    val <- c(stats::setNames(asr$coefficients$fixed[, 1], rownames(asr$coefficients$fixed)),
+             stats::setNames(asr$coefficients$random[, 1], rownames(asr$coefficients$random)))
+    if (!is.null(asr$coefficients$sparse))
+        val <- c(val, stats::setNames(asr$coefficients$sparse[, 1], rownames(asr$coefficients$sparse)))
+    i <- match(lab, names(val))
+    if (anyNA(i) || anyDuplicated(names(val)))
+        stop("cannot match the rows of Cmatrix to the coefficients.\n")
+    value <- unname(val[i])
+    term <- vapply(lab, .labterm, character(1), USE.NAMES = FALSE)
+    todo <- which(term %in% terms)
+    if (length(todo) == 0) return(list(label = lab, term = term, value = value))
+    r <- 1 + cos(sqrt(2) * seq_len(nrow(W)))               # fingerprint weights (no RNG)
+    fW <- as.vector(Matrix::crossprod(W, r))
+    newlab <- lab; used <- logical(ncol(W)); nfail <- character(0)
+    for (k in todo) {
+        e <- .labcolumn(lab[k], data, mbf, envir)
+        if (is.null(e)) { nfail <- c(nfail, lab[k]); next }
+        fe <- sum(e * r); tol <- 1e-8 * max(1, abs(fe))
+        cand <- which(abs(fW - fe) < tol & !used)
+        cand <- cand[vapply(cand, function(j) max(abs(W[, j] - e)) < 1e-8 * max(1, max(abs(e))),
+                            logical(1))]
+        if (length(cand) == 0) { nfail <- c(nfail, lab[k]); next }
+        j <- if (any(colnames(W)[cand] == lab[k])) cand[colnames(W)[cand] == lab[k]][1] else cand[1]
+        used[j] <- TRUE
+        newlab[p[j]] <- lab[k]
+    }
+    if (length(nfail))
+        stop("cannot identify the effects ", paste(utils::head(nfail, 3), collapse = ", "),
+             if (length(nfail) > 3) ", ..." else "", " from the design matrix.\n")
+    ## positions that lost a wanted label without receiving one
+    moved <- setdiff(which(lab %in% lab[todo]), p[used])
+    newlab[moved] <- paste0("?", lab[moved])
+    nwrong <- sum(newlab != lab)
+    if (nwrong > 0)
+        message("asrpev: asreml's labels were wrong for ", nwrong,
+                " effects; the effects were identified from the design matrix.")
+    list(label = newlab, term = vapply(newlab, .labterm, character(1), USE.NAMES = FALSE),
+         value = value)
+}
+
+## The term of an effect label: "Gen_2878:mbf(as)_ds.1" -> "Gen:mbf(as)"
+.labterm <- function(l) {
+    comp <- strsplit(l, ":", fixed = TRUE)[[1]]
+    paste(ifelse(startsWith(comp, "at("), comp, sub("_.*$", "", comp)), collapse = ":")
+}
+
+## The design column implied by an effect label, or NULL if it cannot be built
+.labcolumn <- function(l, data, mbf, envir) {
+    v <- rep(1, nrow(data))
+    for (cc in strsplit(l, ":", fixed = TRUE)[[1]]) {
+        if (cc == "(Intercept)") next
+        if (startsWith(cc, "mbf(")) {
+            nm <- sub("^mbf[(]([^)]*)[)].*$", "\\1", cc)
+            col <- sub("^mbf[(][^)]*[)]_", "", cc)
+            sp <- mbf[[nm]]
+            if (is.null(sp)) return(NULL)
+            B <- if (is.character(sp$cov)) get(sp$cov, envir = envir) else sp$cov
+            if (!col %in% names(B)) return(NULL)
+            rr <- match(data[[sp$key[1]]], B[[sp$key[2]]])
+            x <- B[[col]][rr]; x[is.na(x)] <- 0
+            v <- v * x
+        } else if (startsWith(cc, "at(")) {
+            f <- sub("^at[(] *([^, ]+) *,.*$", "\\1", cc)
+            lev <- sub("^at[(][^,]+, *['\"]?([^'\"]*)['\"]? *[)]$", "\\1", cc)
+            if (!f %in% names(data)) return(NULL)
+            v <- v * (as.character(data[[f]]) == lev)
+        } else {
+            nms <- names(data)
+            hit <- nms[cc == nms | startsWith(cc, paste0(nms, "_"))]
+            if (length(hit) == 0) return(NULL)
+            nm <- hit[which.max(nchar(hit))]
+            if (cc == nm) {
+                if (!is.numeric(data[[nm]])) return(NULL)
+                v <- v * data[[nm]]
+            } else v <- v * (as.character(data[[nm]]) == substring(cc, nchar(nm) + 2))
+        }
+    }
+    v
 }
 
 ## The level of factor and the rest of the label, for the effects of a term
