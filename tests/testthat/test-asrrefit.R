@@ -51,3 +51,32 @@ test_that(".findown and .replaceown edit the own() call in a formula", {
   expect_identical(splinetools:::.findown(g, "vh.r")[[4]], c(1, 2, 3))
   expect_null(splinetools:::.findown(g, "vh"))
 })
+
+test_that(".finddiagmbf finds diag/idh(mbf()) terms only", {
+  f <- ~ diag(mbf(Bs), init = b0) + mbf(Zs) + Gen:idh(mbf(as)) + diag(Site)
+  tms <- splinetools:::.finddiagmbf(f)
+  expect_length(tms, 2)
+  expect_identical(tms[[1]][[2]], quote(mbf(Bs)))
+  expect_identical(tms[[2]][[2]], quote(mbf(as)))
+})
+
+test_that(".reducembf drops boundary columns of the mbf data frame", {
+  e <- new.env()
+  assign("Bs.df", data.frame(x = 1:3, x.1 = 1, x.2 = 2, x.3 = 3, x.4 = 4), envir = e)
+  cl <- list(quote(asreml), random = quote(~ diag(mbf(Bs), init = b0) + Rep),
+             mbf = quote(list(Bs = list(key = c("x", "x"), cov = "Bs.df"))))
+  v <- data.frame(component = c(5, 1e-6, 7, 1e-5, 2),
+                  bound = c("P", "B", "P", "S", "P"),
+                  row.names = c(paste0("mbf(Bs)!mbf(Bs)_x.", 1:4), "Rep"))
+  r <- splinetools:::.reducembf(cl, v, c("B", "S"), e)
+  expect_equal(r$removed, c("mbf(Bs)!mbf(Bs)_x.2", "mbf(Bs)!mbf(Bs)_x.4"))
+  expect_equal(names(get("Bs.df.r", envir = e)), c("x", "x.1", "x.3"))
+  expect_identical(eval(r$call$mbf)$Bs$cov, "Bs.df.r")
+  tm <- splinetools:::.finddiagmbf(r$call$random)[[1]]
+  expect_equal(tm[["init"]], c(5, 7))
+  ## a second reduction gets a new name; nothing on the boundary: NULL
+  splinetools:::.reducembf(cl, v, c("B", "S"), e)
+  expect_true(exists("Bs.df.r2", envir = e))
+  v$bound[] <- "P"
+  expect_null(splinetools:::.reducembf(cl, v, c("B", "S"), e))
+})

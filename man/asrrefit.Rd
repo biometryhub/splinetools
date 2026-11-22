@@ -85,8 +85,16 @@ function \code{<name>.r} (or \code{<name>.r2}, ... if that exists;
 assigned in \code{envir}, so that the fits
 using the original function are not affected), and the \code{own()}
 term is changed to use it, with the remaining estimates as initial
-values.  For other structured terms with parameters on the boundary, the
-model may need simplifying by hand.  The reduced model is
+values.  Terms \code{diag(mbf(X))} (also \code{idh}, \code{ds}), an
+adaptive basis with one variance for each basis function, are also
+reduced: the columns of the \code{mbf} data frame of \code{X} whose
+variances are on the boundary are dropped, the reduced data frame is
+assigned in \code{envir} as \code{<cov>.r} (or \code{<cov>.r2}, ...),
+the \code{mbf} list of the call is changed to use it, and an
+\code{init} argument of the term is replaced by the remaining
+estimates.  The \code{mbf} list must be written in the call (as
+\code{asreml} requires).  For other structured terms with parameters on
+the boundary, the model may need simplifying by hand.  The reduced model is
 refitted from the estimates of the full one, followed by
 \code{asrrefit} in case a further component reaches the boundary; a
 warning is given if its REML log-likelihood is still below that of the
@@ -111,6 +119,10 @@ fm <- asrreduce(fm)      # and remove those that stay there
 ## with a varhet residual bound by vh <- ownfun(varhet, Bs = Bs.vh):
 fm <- asrreduce(fm, own = c(vh = "Bs"))
 attr(fm, "removed")
+## an adaptive B-spline, random = ~ diag(mbf(Bs)) with
+## mbf = list(Bs = list(key = c("x", "x"), cov = "Bs.df")): the columns
+## of Bs.df with variances on the boundary are dropped (into Bs.df.r)
+fm <- asrreduce(asrrefit(fm))
 }
 }
 \seealso{

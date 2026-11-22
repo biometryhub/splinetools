@@ -33,8 +33,16 @@
 ##' assigned in \code{envir}, so that the fits
 ##' using the original function are not affected), and the \code{own()}
 ##' term is changed to use it, with the remaining estimates as initial
-##' values.  For other structured terms with parameters on the boundary, the
-##' model may need simplifying by hand.  The reduced model is
+##' values.  Terms \code{diag(mbf(X))} (also \code{idh}, \code{ds}), an
+##' adaptive basis with one variance for each basis function, are also
+##' reduced: the columns of the \code{mbf} data frame of \code{X} whose
+##' variances are on the boundary are dropped, the reduced data frame is
+##' assigned in \code{envir} as \code{<cov>.r} (or \code{<cov>.r2}, ...),
+##' the \code{mbf} list of the call is changed to use it, and an
+##' \code{init} argument of the term is replaced by the remaining
+##' estimates.  The \code{mbf} list must be written in the call (as
+##' \code{asreml} requires).  For other structured terms with parameters on
+##' the boundary, the model may need simplifying by hand.  The reduced model is
 ##' refitted from the estimates of the full one, followed by
 ##' \code{asrrefit} in case a further component reaches the boundary; a
 ##' warning is given if its REML log-likelihood is still below that of the
@@ -79,6 +87,10 @@
 ##' ## with a varhet residual bound by vh <- ownfun(varhet, Bs = Bs.vh):
 ##' fm <- asrreduce(fm, own = c(vh = "Bs"))
 ##' attr(fm, "removed")
+##' ## an adaptive B-spline, random = ~ diag(mbf(Bs)) with
+##' ## mbf = list(Bs = list(key = c("x", "x"), cov = "Bs.df")): the columns
+##' ## of Bs.df with variances on the boundary are dropped (into Bs.df.r)
+##' fm <- asrreduce(asrrefit(fm))
 ##' }
 ##' @export
 asrrefit <- function(object, free = 0.02, tol = 1e-3, maxpass = 5, trace = TRUE,
@@ -91,7 +103,15 @@ asrrefit <- function(object, free = 0.02, tol = 1e-3, maxpass = 5, trace = TRUE,
         if (!any(b)) break
         sv$Value[b] <- free
         sv$Constraint[b] <- "P"
-        new <- .asrfit(object, sv, envir)
+        ## asreml can abort from the released values ("too many
+        ## exceptions"): treat that as a refit that is not accepted
+        new <- tryCatch(.asrfit(object, sv, envir), error = function(e) e)
+        if (inherits(new, "error")) {
+            path <- rbind(path, data.frame(pass = pass, loglik = NA, bound = NA))
+            if (trace) message(sprintf("refit %d failed (%s); the previous fit is kept",
+                                       pass, conditionMessage(new)))
+            break
+        }
         gain <- new$loglik - object$loglik
         path <- rbind(path, data.frame(pass = pass, loglik = new$loglik, bound = nb(new)))
         if (trace)
@@ -127,7 +147,17 @@ asrreduce <- function(object, codes = c("B", "S"), own = NULL, free = 0.02,
         removed <- c(removed, r$removed)
         ownobj <- c(ownobj, r$obj)
     }
-    if (length(removed) == 0) return(object)
+    ## diag(mbf(X)) terms: drop the basis columns whose variances are on
+    ## the boundary from the mbf data frame
+    r <- .reducembf(cl, v, codes, envir)
+    if (!is.null(r)) {
+        cl <- r$call
+        removed <- c(removed, r$removed)
+    }
+    if (length(removed) == 0) {
+        attr(object, "removed") <- character(0)
+        return(object)
+    }
     ## starting values: the estimates of the full fit, matched by name,
     ## except for the parameters of reduced own() terms (set by their init)
     cl$G.param <- NULL
@@ -258,6 +288,92 @@ asrreduce <- function(object, codes = c("B", "S"), own = NULL, free = 0.02,
     cl[[where]] <- stats::as.formula(.replaceown(cl[[where]], fname, new), env = envir)
     list(call = cl, obj = obj,
          removed = paste0("own(", fname, ") parameter ", which(bnd)))
+}
+
+## all diag(mbf(X), ...) (or idh(), ds()) calls in an expression
+.finddiagmbf <- function(e, acc = list()) {
+    if (!is.call(e)) return(acc)
+    f <- e[[1]]
+    if (is.name(f) && as.character(f) %in% c("diag", "idh", "ds") && length(e) >= 2 &&
+        is.call(e[[2]]) && identical(e[[2]][[1]], as.name("mbf")))
+        return(c(acc, list(e)))
+    for (i in seq_along(e)[-1]) {
+        if (identical(e[[i]], quote(expr = ))) next
+        acc <- .finddiagmbf(e[[i]], acc)
+    }
+    acc
+}
+
+## replace the call 'old' in an expression by 'new'
+.replacecall <- function(e, old, new) {
+    if (identical(e, old)) return(new)
+    if (!is.call(e)) return(e)
+    for (i in seq_along(e)[-1]) {
+        if (identical(e[[i]], quote(expr = ))) next
+        e[[i]] <- .replacecall(e[[i]], old, new)
+    }
+    e
+}
+
+## a name not yet used in envir: "<name>.r", "<name>.r2", ...
+.newname <- function(name, envir) {
+    new <- paste0(name, ".r")
+    i <- 1
+    while (exists(new, envir = envir, inherits = FALSE)) {
+        i <- i + 1
+        new <- paste0(name, ".r", i)
+    }
+    new
+}
+
+## Reduce diag(mbf(X)) terms (an adaptive basis: one variance per basis
+## function).  The variance of column 'col' of the mbf data frame of X is
+## the component "mbf(X)!mbf(X)_col".  Columns whose variances are on the
+## boundary are dropped: the reduced data frame is assigned in envir as
+## "<cov>.r" (so fits using the original are unaffected), the mbf list of
+## the call is changed to use it, and an init= argument of the term is
+## replaced by the remaining estimates.
+.reducembf <- function(cl, v, codes, envir) {
+    if (is.null(cl$random) || is.null(cl$mbf)) return(NULL)
+    tms <- .finddiagmbf(cl$random)
+    if (length(tms) == 0) return(NULL)
+    comp <- rownames(v)
+    removed <- character(0)
+    rnd <- cl$random
+    for (tm in tms) {
+        X <- paste(deparse(tm[[2]][[2]]), collapse = "")
+        mb <- cl$mbf
+        j <- which(names(mb) == X)
+        if (length(j) != 1) next
+        spec <- eval(mb[[j]], envir)
+        df <- get(spec$cov, envir = envir)
+        pre <- paste0("mbf(", X, ")!mbf(", X, ")_")
+        sel <- startsWith(comp, pre)
+        cols <- substring(comp[sel], nchar(pre) + 1)
+        if (!all(cols %in% names(df)))
+            stop("the components of diag(mbf(", X, ")) do not match the columns of ",
+                 spec$cov, ".\n")
+        bnd <- v$bound[sel] %in% codes
+        if (!any(bnd)) next
+        if (all(bnd))
+            stop("all variances of diag(mbf(", X, ")) are on the boundary.\n")
+        newname <- .newname(spec$cov, envir)
+        assign(newname, df[, !(names(df) %in% cols[bnd]), drop = FALSE], envir = envir)
+        sp <- mb[[j]]
+        k <- which(names(sp) == "cov")
+        sp[[k]] <- newname
+        mb[[j]] <- sp
+        cl$mbf <- mb
+        if ("init" %in% names(tm)) {
+            new <- tm
+            new[["init"]] <- v$component[sel][!bnd]
+            rnd <- .replacecall(rnd, tm, new)
+        }
+        removed <- c(removed, comp[sel][bnd])
+    }
+    if (length(removed) == 0) return(NULL)
+    cl$random <- stats::as.formula(rnd, env = envir)
+    list(call = cl, removed = removed)
 }
 
 ## varcomp table of a fit
