@@ -43,7 +43,8 @@ Each is available as HTML and PDF:
 
 - **Basics**: penalised splines as mixed models, B-splines, P-splines and
   NCSS in `asreml`, with the motorcycle data.
-- **Adaptive splines**: adaptive B-splines, P-splines and NCSS.
+- **Adaptive splines**: adaptive B-splines, P-splines and NCSS, as used
+  by De Faveri et al. (2025).
 - **Random regression splines**: genotype curves for grain fill in wheat
   (data set `grainfill`), invariance of the models, areas under the
   curves and the maximum rate of grain fill. The methods are those of
@@ -56,10 +57,28 @@ browseVignettes("splinetools")
 The analysis code of each vignette is installed with the package, for
 example `system.file("scripts", "rrsplines.R", package = "splinetools")`.
 
-## Reference
+## References
+
+De Faveri, J., Kelly, A. M., Paccapelo, M. V., Christopher, J. T. and
+Verbyla, A. P. (2025). Genomic enabled two-stage analysis of
+high-throughput phenotyping data in crop variety trials using adaptive
+splines. Preprint (version 1), Research Square.
+<https://doi.org/10.21203/rs.3.rs-7751913/v1>
+
+Eilers, P. H. C., Marx, B. D. and Durbán, M. (2015). Twenty years of
+P-splines. *SORT* **39**, 149–186.
+
+Verbyla, A. P., Cullis, B. R., Kenward, M. G. and Welham, S. J. (1999).
+The analysis of designed experiments and longitudinal data by using
+smoothing splines (with discussion). *Applied Statistics* **48**,
+269–311.
 
 Verbyla, A. P. and Rebetzke, G. J. (2026). Random regression splines for
 modelling longitudinal data: an invariant formulation. In preparation.
+
+White, I. M. S., Cullis, B. R., Gilmour, A. R. and Thompson, R. (1998).
+Smoothing biological data with splines. In *Proceedings of XIXth
+International Biometric Society Conference: Invited Papers*, 9.
 
 ## Author
 
