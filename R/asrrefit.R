@@ -16,6 +16,13 @@
 ##' \code{free}, constraint \code{"P"}), keeps every other parameter at its
 ##' estimate and refits, and repeats this until the REML log-likelihood
 ##' improves by less than \code{tol}.  A worse refit is never accepted.
+##' When releasing all of them together does not improve the fit (for
+##' example when some are truly zero and \code{free} is large on the
+##' scale of the other parameters of their term, so that the refit is thrown
+##' far from the estimates), each is released alone in turn and the best
+##' refit is kept.  For the adaptive B-spline of \code{\link{ownstart}}
+##' this frees the one smoothing parameter that should be positive and
+##' raises the REML log-likelihood from -495.8 to -492.4.
 ##'
 ##' \code{asrreduce} then removes the components that remain on the boundary
 ##' (or singular): a term \code{at(f):g} keeps only the levels of \code{f}
@@ -99,13 +106,31 @@ asrrefit <- function(object, free = 0.02, tol = 1e-3, maxpass = 5, trace = TRUE,
     path <- data.frame(pass = 0, loglik = object$loglik, bound = nb(object))
     for (pass in seq_len(maxpass)) {
         sv <- .asrstart(object, envir)
-        b <- sv$Constraint == "B"
-        if (!any(b)) break
-        sv$Value[b] <- free
-        sv$Constraint[b] <- "P"
-        ## asreml can abort from the released values ("too many
-        ## exceptions"): treat that as a refit that is not accepted
-        new <- tryCatch(.asrfit(object, sv, envir), error = function(e) e)
+        b <- which(sv$Constraint == "B")
+        if (length(b) == 0) break
+        ## refit with the parameters 'idx' released; asreml can abort from
+        ## the released values ("too many exceptions"): an error is returned
+        ## and treated as a refit that is not accepted
+        release <- function(idx) {
+            s <- sv
+            s$Value[idx] <- free
+            s$Constraint[idx] <- "P"
+            tryCatch(.asrfit(object, s, envir), error = function(e) e)
+        }
+        gainof <- function(f) if (inherits(f, "error")) -Inf else f$loglik - object$loglik
+        new <- release(b)
+        if (gainof(new) < tol && length(b) > 1) {
+            ## releasing all together failed or did not help: release each
+            ## alone and keep the best
+            if (trace) message(sprintf("refit %d: releasing the %d parameters together %s; releasing each alone",
+                                       pass, length(b),
+                                       if (inherits(new, "error")) "failed" else
+                                           sprintf("gave %+.4f", gainof(new))))
+            for (i in b) {
+                cand <- release(i)
+                if (gainof(cand) > gainof(new)) new <- cand
+            }
+        }
         if (inherits(new, "error")) {
             path <- rbind(path, data.frame(pass = pass, loglik = NA, bound = NA))
             if (trace) message(sprintf("refit %d failed (%s); the previous fit is kept",

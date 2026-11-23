@@ -68,6 +68,13 @@ components on the boundary give different REML log-likelihoods.
 \code{free}, constraint \code{"P"}), keeps every other parameter at its
 estimate and refits, and repeats this until the REML log-likelihood
 improves by less than \code{tol}.  A worse refit is never accepted.
+When releasing all of them together does not improve the fit (for
+example when some are truly zero and \code{free} is large on the
+scale of the other parameters of their term, so that the refit is thrown
+far from the estimates), each is released alone in turn and the best
+refit is kept.  For the adaptive B-spline of \code{\link{ownstart}}
+this frees the one smoothing parameter that should be positive and
+raises the REML log-likelihood from -495.8 to -492.4.
 
 \code{asrreduce} then removes the components that remain on the boundary
 (or singular): a term \code{at(f):g} keeps only the levels of \code{f}
