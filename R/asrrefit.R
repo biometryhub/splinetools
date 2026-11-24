@@ -22,7 +22,12 @@
 ##' far from the estimates), each is released alone in turn and the best
 ##' refit is kept.  For the adaptive B-spline of \code{\link{ownstart}}
 ##' this frees the one smoothing parameter that should be positive and
-##' raises the REML log-likelihood from -495.8 to -492.4.
+##' raises the REML log-likelihood from -495.8 to -492.4.  This costs one
+##' refit for each parameter on the boundary, so it is done only when there
+##' are at most \code{maxalone} of them; in large models with many
+##' components that are truly zero it can take ten or more times as long
+##' as the rest of \code{asrrefit} for a negligible gain.  Use
+##' \code{maxalone = Inf} to always do it, or \code{maxalone = 0} never.
 ##'
 ##' \code{asrreduce} then removes the components that remain on the boundary
 ##' (or singular): a term \code{at(f):g} keeps only the levels of \code{f}
@@ -72,6 +77,9 @@
 ##' @param tol the improvement in the REML log-likelihood below which
 ##' \code{asrrefit} stops
 ##' @param maxpass the maximum number of refits
+##' @param maxalone the largest number of parameters on the boundary for
+##' which each is released alone when releasing them together fails to
+##' improve the fit
 ##' @param trace if \code{TRUE}, report each refit
 ##' @param codes the bound codes treated as removable by \code{asrreduce}
 ##' @param own for \code{asrreduce}, a named character vector: the names
@@ -100,8 +108,8 @@
 ##' fm <- asrreduce(asrrefit(fm))
 ##' }
 ##' @export
-asrrefit <- function(object, free = 0.02, tol = 1e-3, maxpass = 5, trace = TRUE,
-                     envir = parent.frame()) {
+asrrefit <- function(object, free = 0.02, tol = 1e-3, maxpass = 5, maxalone = 10,
+                     trace = TRUE, envir = parent.frame()) {
     nb <- function(f) sum(.asrvarcomp(f)$bound %in% c("B", "S"))
     path <- data.frame(pass = 0, loglik = object$loglik, bound = nb(object))
     for (pass in seq_len(maxpass)) {
@@ -119,7 +127,13 @@ asrrefit <- function(object, free = 0.02, tol = 1e-3, maxpass = 5, trace = TRUE,
         }
         gainof <- function(f) if (inherits(f, "error")) -Inf else f$loglik - object$loglik
         new <- release(b)
-        if (gainof(new) < tol && length(b) > 1) {
+        if (gainof(new) < tol && length(b) > maxalone) {
+            if (trace) message(sprintf(paste("refit %d: releasing the %d parameters together %s;",
+                                             "more than maxalone = %d, so they are not released alone"),
+                                       pass, length(b),
+                                       if (inherits(new, "error")) "failed" else
+                                           sprintf("gave %+.4f", gainof(new)), maxalone))
+        } else if (gainof(new) < tol && length(b) > 1) {
             ## releasing all together failed or did not help: release each
             ## alone and keep the best
             if (trace) message(sprintf("refit %d: releasing the %d parameters together %s; releasing each alone",

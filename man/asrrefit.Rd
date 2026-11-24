@@ -10,6 +10,7 @@ asrrefit(
   free = 0.02,
   tol = 0.001,
   maxpass = 5,
+  maxalone = 10,
   trace = TRUE,
   envir = parent.frame()
 )
@@ -31,6 +32,10 @@ asrreduce(
 \code{asrrefit} stops}
 
 \item{maxpass}{the maximum number of refits}
+
+\item{maxalone}{the largest number of parameters on the boundary for
+which each is released alone when releasing them together fails to
+improve the fit}
 
 \item{trace}{if \code{TRUE}, report each refit}
 
@@ -74,7 +79,12 @@ scale of the other parameters of their term, so that the refit is thrown
 far from the estimates), each is released alone in turn and the best
 refit is kept.  For the adaptive B-spline of \code{\link{ownstart}}
 this frees the one smoothing parameter that should be positive and
-raises the REML log-likelihood from -495.8 to -492.4.
+raises the REML log-likelihood from -495.8 to -492.4.  This costs one
+refit for each parameter on the boundary, so it is done only when there
+are at most \code{maxalone} of them; in large models with many
+components that are truly zero it can take ten or more times as long
+as the rest of \code{asrrefit} for a negligible gain.  Use
+\code{maxalone = Inf} to always do it, or \code{maxalone = 0} never.
 
 \code{asrreduce} then removes the components that remain on the boundary
 (or singular): a term \code{at(f):g} keeps only the levels of \code{f}
