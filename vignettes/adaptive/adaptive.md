@@ -429,6 +429,76 @@ band.plot(fm7.pred)
 knitr::include_graphics("adaptive/figures/ab-struct-bands-1.png")
 ```
 
+### Starting values and the boundary: `ownstart`, `asrrefit` and `asrreduce`
+
+The fits above start every parameter of the `own` function at 0.1, a
+value that takes no account of the scale of the data, and the
+components on the boundary are then removed by hand.  From such a start
+the estimation can fail ("too many exceptions"), or stop with a
+parameter held on the boundary that should be positive.  In 100 data
+sets simulated from the structured adaptive fit, the start `rep(0.1,
+nl7)` aborted in about half of them, while the start below fitted all
+of them.
+
+The structured adaptive B-spline contains the ordinary B-spline: if
+$\mathbf{B}_\lambda\boldsymbol\kappa = \mathbf{1}/\sigma^2_u$, every
+basis function has the same smoothing parameter.  `ownstart` finds this
+$\boldsymbol\kappa$ from the ordinary fit `fm1`.  As the rows of
+$\mathbf{B}_\lambda$ sum to a constant, the solution is exact, and the
+adaptive fit starts at the REML log-likelihood of `fm1`.  The vignette
+fits have no `residual` formula, so the variance parameters are relative
+to the residual variance and `relative = TRUE` is used; with
+`residual = ~ idv(units)` it would be `relative = FALSE`.  `R.param =
+fm1` starts the residual variance at that of `fm1` too.
+
+
+``` r
+k7 <- ownstart(adap7, fm1, "mbf(bs)", relative = TRUE)
+k7
+## [1] 0.002117734 0.002117734 0.002117734 0.002117734 0.002117734
+## attr(,"maxdev")
+## [1] 3.014441e-15
+fm7s <- asreml(accel ~ 1,
+               random = ~ own(mbf(bsp), "adap7", k7,
+                              rep("V", nl7), rep("P", nl7)),
+               data = mcycle, R.param = fm1,
+               mbf = list(bsp = list(key = c("times", "times"),
+                                     cov = "Bs20.df")), maxit = 50)
+```
+
+Once a parameter reaches the boundary, `asreml` holds it there.
+`asrrefit` releases the parameters on the boundary and refits, keeping
+a refit only if the REML log-likelihood increases, and `asrreduce`
+then removes the components that stay on the boundary.  For an `own`
+function made by `ownfun`, `asrreduce` drops the columns of
+$\mathbf{B}_\lambda$ whose coefficients are on the boundary, binds the
+reduced matrix to a new function (here `adap7.r`) and refits: the same
+steps as `fm7a` above, without the work by hand.  The reduced fit
+`fm7r` is the same as `fm7a`.
+
+
+``` r
+fm7r <- asrreduce(asrrefit(fm7s), own = c(adap7 = "C"))
+## refit 1: releasing the 2 parameters together gave -1.6216; releasing each alone
+## refit 1: REML log-likelihood -492.3921 (+0.0001), 2 on the boundary
+attr(fm7r, "removed")
+## [1] "own(adap7) parameter 2" "own(adap7) parameter 3"
+fm7r$call$random
+## ~own(mbf(bsp), "adap7.r", c(60.6546379078849, 2.68709692042, 
+## 15099.3281556637), c("V", "V", "V"), c("P", "P", "P"))
+c(ordinary = fm1$loglik, fm7s = fm7s$loglik, fm7r = fm7r$loglik,
+  fm7a = fm7a$loglik)
+##  ordinary      fm7s      fm7r      fm7a 
+## -501.6840 -492.3922 -492.3919 -492.3919
+```
+
+The same steps apply to the other adaptive models below, and
+`ownstart` also gives starting values for a heterogeneous residual
+variance made with `varhet` (from the residual variance of a fit with a
+homogeneous residual).  A good start does not guarantee the maximum, so
+for adaptive models it is worth comparing fits from a few starts, for
+example `ownstart(...)` multiplied by 0.1 and by 10.
+
 ## Adaptive P-splines
 
 Adaptive P-splines follow in a similar manner to adaptive B-splines.

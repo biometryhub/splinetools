@@ -140,6 +140,21 @@ fm7.pred <- list(pvals = data.frame(times = xx,
                                     std.error = fm7.pse))
 band.plot(fm7.pred)
 
+k7 <- ownstart(adap7, fm1, "mbf(bs)", relative = TRUE)
+k7
+fm7s <- asreml(accel ~ 1,
+               random = ~ own(mbf(bsp), "adap7", k7,
+                              rep("V", nl7), rep("P", nl7)),
+               data = mcycle, R.param = fm1,
+               mbf = list(bsp = list(key = c("times", "times"),
+                                     cov = "Bs20.df")), maxit = 50)
+
+fm7r <- asrreduce(asrrefit(fm7s), own = c(adap7 = "C"))
+attr(fm7r, "removed")
+fm7r$call$random
+c(ordinary = fm1$loglik, fm7s = fm7s$loglik, fm7r = fm7r$loglik,
+  fm7a = fm7a$loglik)
+
 fm8 <- asreml(accel ~ mbf(Xs) - 1, random = ~ diag(mbf(Zs)), data = mcycle,
               mbf = list(Xs = list(key = c("times", "times"), cov = "Xs.df"),
                          Zs = list(key = c("times", "times"), cov = "Zs.df")),
