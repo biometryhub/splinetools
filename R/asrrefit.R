@@ -30,9 +30,12 @@
 ##' \code{maxalone = Inf} to always do it, or \code{maxalone = 0} never.
 ##'
 ##' \code{asrreduce} then removes the components that remain on the boundary
-##' (or singular): a term \code{at(f):g} keeps only the levels of \code{f}
-##' with a positive variance, as \code{at(f, c(...)):g}, and other terms
-##' with a single variance parameter are dropped.  Terms with structured
+##' (or singular): a term \code{at(f):g}, or \code{at(f, levels):g} from an
+##' earlier reduction, keeps only the levels of \code{f} with a positive
+##' variance, as \code{at(f, c(...)):g}, and other terms with a single
+##' variance parameter are dropped, whatever the order of the factors in
+##' their name (\code{terms()} writes \code{Gen:mbf(zs)} as
+##' \code{mbf(zs):Gen}).  Terms with structured
 ##' variance models (\code{str}, \code{own}, \code{fa}, ...) and the
 ##' residual are not changed, with one exception: an \code{own()} variance
 ##' function made by \code{\link{ownfun}} whose parameters are the
@@ -443,24 +446,52 @@ asrreduce <- function(object, codes = c("B", "S"), own = NULL, free = 0.02,
 
 ## The random terms without the components on the boundary.  labels: term
 ## labels of the random formula; comp, bound: varcomp names and bound codes.
+## An at() term, at(f):g or at(f, levels):g (levels by name or number), is
+## rebuilt from the levels of its components that are not on the boundary;
+## asreml names those components at(f, 'level'):g in both cases.  Other
+## terms are matched to components whatever the order of their factors:
+## terms() writes Gen:mbf(zs) as mbf(zs):Gen, asreml keeps Gen:mbf(zs).
 .reducedterms <- function(labels, comp, bound, codes = c("B", "S")) {
     out <- removed <- character(0)
     gone <- comp[bound %in% codes]
     for (t in labels) {
-        m <- regmatches(t, regexec("^at\\(([A-Za-z.][A-Za-z0-9._]*)\\)(:.+)$", t))[[1]]
-        if (length(m) == 3) {                       # at(f):g with all levels
-            fac <- m[2]; rest <- m[3]
-            pre <- paste0("at(", fac, ", '")
-            cc <- comp[startsWith(comp, pre) & endsWith(comp, paste0("')", rest))]
+        a <- .atterm(t)
+        if (!is.null(a)) {
+            pre <- paste0("at(", a$fac, ", '")
+            cc <- comp[startsWith(comp, pre) & endsWith(comp, paste0("')", a$rest))]
+            if (length(cc) == 0) { out <- c(out, t); next }
             keep <- setdiff(cc, gone)
             removed <- c(removed, intersect(cc, gone))
             if (length(keep) == 0) next
-            lev <- substring(keep, nchar(pre) + 1, nchar(keep) - nchar(rest) - 2)
-            out <- c(out, paste0("at(", fac, ", c(", paste0("'", lev, "'", collapse = ", "),
-                                 "))", rest))
-        } else if (t %in% gone) {
-            removed <- c(removed, t)
-        } else out <- c(out, t)
+            if (length(keep) == length(cc)) { out <- c(out, t); next }
+            lev <- substring(keep, nchar(pre) + 1, nchar(keep) - nchar(a$rest) - 2)
+            out <- c(out, paste0("at(", a$fac, ", c(", paste0("'", lev, "'", collapse = ", "),
+                                 "))", a$rest))
+        } else {
+            g <- gone[.normterm(gone) == .normterm(t)]
+            if (length(g)) removed <- c(removed, g[1]) else out <- c(out, t)
+        }
     }
     list(labels = out, removed = removed)
 }
+
+## at(f):g or at(f, ...):g split into the factor f and the rest ":g"; NULL
+## for other terms.  The closing parenthesis of at() is found by counting.
+.atterm <- function(t) {
+    if (!startsWith(t, "at(")) return(NULL)
+    ch <- strsplit(t, "", fixed = TRUE)[[1]]
+    depth <- 0
+    for (i in seq_along(ch)) {
+        if (ch[i] == "(") depth <- depth + 1
+        else if (ch[i] == ")") { depth <- depth - 1; if (depth == 0) break }
+    }
+    if (depth != 0 || i == length(ch) || ch[i + 1] != ":") return(NULL)
+    inner <- substring(t, 4, i - 1)
+    fac <- trimws(strsplit(inner, ",", fixed = TRUE)[[1]][1])
+    list(fac = fac, rest = substring(t, i + 1))
+}
+
+## A term name with its factors in a fixed order (only for terms without
+## parentheses that hold ":", which is every term .reducedterms compares).
+.normterm <- function(x) vapply(strsplit(x, ":", fixed = TRUE),
+                                function(p) paste(sort(p), collapse = ":"), "")

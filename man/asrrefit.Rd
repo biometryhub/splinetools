@@ -87,9 +87,12 @@ as the rest of \code{asrrefit} for a negligible gain.  Use
 \code{maxalone = Inf} to always do it, or \code{maxalone = 0} never.
 
 \code{asrreduce} then removes the components that remain on the boundary
-(or singular): a term \code{at(f):g} keeps only the levels of \code{f}
-with a positive variance, as \code{at(f, c(...)):g}, and other terms
-with a single variance parameter are dropped.  Terms with structured
+(or singular): a term \code{at(f):g}, or \code{at(f, levels):g} from an
+earlier reduction, keeps only the levels of \code{f} with a positive
+variance, as \code{at(f, c(...)):g}, and other terms with a single
+variance parameter are dropped, whatever the order of the factors in
+their name (\code{terms()} writes \code{Gen:mbf(zs)} as
+\code{mbf(zs):Gen}).  Terms with structured
 variance models (\code{str}, \code{own}, \code{fa}, ...) and the
 residual are not changed, with one exception: an \code{own()} variance
 function made by \code{\link{ownfun}} whose parameters are the

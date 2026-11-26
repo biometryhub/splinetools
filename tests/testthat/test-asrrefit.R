@@ -21,10 +21,41 @@ test_that(".reducedterms drops an at() term with no positive level, and respects
   expect_equal(r2$labels, "Plot")
 })
 
-test_that(".reducedterms leaves an at() term that already selects levels", {
-  labels <- "at(dfac, c('1', '2')):Rep"
-  r <- splinetools:::.reducedterms(labels, "at(dfac, '1'):Rep", "B")
-  expect_equal(r$labels, labels)
+test_that(".reducedterms reduces an at() term that already selects levels", {
+  ## a second reduction, of a fit from asrreduce (grain fill, 27 Nov 2026)
+  labels <- c('at(dfac, c("0", "189", "512")):Range', 'at(dfac, c("189")):Rep', "Plot")
+  comp <- c("at(dfac, '0'):Range", "at(dfac, '189'):Range", "at(dfac, '512'):Range",
+            "at(dfac, '189'):Rep", "Plot")
+  bound <- c("P", "B", "P", "B", "P")
+  r <- splinetools:::.reducedterms(labels, comp, bound)
+  expect_equal(r$labels, c("at(dfac, c('0', '512')):Range", "Plot"))
+  expect_setequal(r$removed, c("at(dfac, '189'):Range", "at(dfac, '189'):Rep"))
+  ## levels selected by number: the components still carry the level names
+  r2 <- splinetools:::.reducedterms("at(dfac, c(1, 2)):Rep", c("at(dfac, '0'):Rep", "at(dfac, '70'):Rep"),
+                                    c("B", "P"))
+  expect_equal(r2$labels, "at(dfac, c('70')):Rep")
+  ## nothing on the boundary: the term is kept as written
+  r3 <- splinetools:::.reducedterms('at(dfac, c("0", "189")):Range',
+                                    c("at(dfac, '0'):Range", "at(dfac, '189'):Range"), c("P", "P"))
+  expect_equal(r3$labels, 'at(dfac, c("0", "189")):Range')
+})
+
+test_that(".reducedterms matches interactions whatever the order of the factors", {
+  ## terms() writes Gen:mbf(zs) as mbf(zs):Gen; asreml names it Gen:mbf(zs)
+  labels <- c("mbf(zs)", "mbf(zs):Gen", "at(dfac):Run", "mbf(ds):mbf(ru)")
+  comp <- c("mbf(zs)", "Gen:mbf(zs)", "at(dfac, '70'):Run", "at(dfac, '189'):Run", "mbf(ds):mbf(ru)")
+  bound <- c("P", "B", "P", "P", "P")
+  r <- splinetools:::.reducedterms(labels, comp, bound)
+  expect_equal(r$labels, c("mbf(zs)", "at(dfac):Run", "mbf(ds):mbf(ru)"))
+  expect_equal(r$removed, "Gen:mbf(zs)")
+})
+
+test_that(".atterm finds the factor and the rest of an at() term", {
+  expect_equal(splinetools:::.atterm("at(dfac):Rep"), list(fac = "dfac", rest = ":Rep"))
+  expect_equal(splinetools:::.atterm('at(dfac, c("1", "2")):mbf(x):Gen'),
+               list(fac = "dfac", rest = ":mbf(x):Gen"))
+  expect_null(splinetools:::.atterm("mbf(zs):Gen"))
+  expect_null(splinetools:::.atterm("at(dfac)"))
 })
 
 test_that(".hasfactor finds the factor anywhere in a term name", {
