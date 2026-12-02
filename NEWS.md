@@ -40,6 +40,17 @@
   keeping its other boundary parameters fixed, and no longer calls
   `asrrefit()` (which could take hours on large models); it reports
   components that newly reach the boundary.  Its `free` argument is gone.
+  `asrreduce()` also removes near-zero variances. asreml can leave a variance
+  that is effectively zero constrained positive ("P") rather than on the
+  boundary. For example, an adaptive B-spline for the mcycle data with
+  14 knots had a variance of 6.7, z-ratio 0.03, among others of order 10^4.
+  A conditional AIC then counts such a variance as an estimated parameter,
+  which adds about 2 to the plug-in term D.
+  - Variances with a z-ratio below `zero` (default 0.1) are removed with
+    the boundary components, provided the REML log-likelihood changes by
+    less than `ztol` (default 1e-3). Otherwise they are kept, with a warning.
+  - `attr(, "near.zero")` lists the variances removed this way.
+  - `zero = NULL` gives the previous behaviour.
 * `predcoef()` finds the terms of the factor wherever it appears in a term
   name, so it also works with factor analytic forms such as
   `str(~ mbf(as):Gen + mbf(dummy):Gen, ~ rr(8, 2):id(Gen))`.

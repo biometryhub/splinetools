@@ -69,6 +69,14 @@
 ##' so (with \code{trace = TRUE}), and \code{asrrefit} and
 ##' \code{asrreduce} can be applied again.  A warning is given if the
 ##' REML log-likelihood of the reduced fit is below that of the full fit.
+##' asreml can leave a variance that is effectively zero constrained
+##' positive rather than on the boundary (for example a variance of 6.7
+##' among others of order \eqn{10^4}, with z-ratio 0.03); in a conditional
+##' AIC it then counts as an estimated parameter.  By default
+##' (\code{zero = 0.1}) such variances, those with z-ratio below
+##' \code{zero}, are removed too, as long as this leaves the REML
+##' log-likelihood unchanged (within \code{ztol}); otherwise they are
+##' kept, with a warning.
 ##' Components that are zero
 ##' contribute nothing to the log-likelihood, and parameters on the boundary
 ##' are not counted in information criteria such as those of
@@ -101,11 +109,20 @@
 ##' parameters are coefficients of a basis, each with the name of the
 ##' argument holding the basis, for example \code{c(vh = "Bs")}
 ##' @param envir the environment in which the model is refitted
+##' @param zero for \code{asrreduce}, variances constrained positive
+##' (bound code \code{"P"}) with a z-ratio below \code{zero} are treated as
+##' on the boundary and removed with them, provided the REML log-likelihood
+##' of the reduced fit is within \code{ztol} of that of the full fit;
+##' \code{NULL} or \code{0} turns this off
+##' @param ztol the largest fall in the REML log-likelihood accepted when
+##' near-zero variances are removed
 ##' @return The refitted \code{asreml} object.  For \code{asrrefit} the
 ##' attribute \code{"refit"} is a data frame of the REML log-likelihood and
 ##' the number of parameters on the boundary after each refit; for
 ##' \code{asrreduce} the attribute \code{"removed"} lists the components
-##' removed and the component \code{call} the reduced model.
+##' removed, \code{"near.zero"} those of them removed as near-zero
+##' variances rather than boundary components, and the component
+##' \code{call} the reduced model.
 ##' @author Ari Verbyla (arunas.verbyla at adelaide.edu.au)
 ##' @seealso \code{\link{asrpredict}}
 ##' @examples
@@ -180,8 +197,36 @@ asrrefit <- function(object, free = 0.02, tol = 1e-3, maxpass = 5, maxalone = 10
 ##' @rdname asrrefit
 ##' @export
 asrreduce <- function(object, codes = c("B", "S"), own = NULL, trace = TRUE,
-                      envir = parent.frame()) {
+                      envir = parent.frame(), zero = 0.1, ztol = 1e-3) {
     v <- .asrvarcomp(object)
+    ## near-zero variances: asreml can leave a variance that is effectively
+    ## zero constrained positive ("P") rather than on the boundary ("B");
+    ## it then counts as an estimated parameter (about 2 in the plug-in term
+    ## D of a conditional AIC).  Remove them with the boundary components,
+    ## but only if the REML log-likelihood is unchanged (within ztol).
+    if (!is.null(zero) && zero > 0 && !is.null(v$z.ratio)) {
+        nz <- v$bound == "P" & is.finite(v$z.ratio) & v$z.ratio < zero
+        if (any(nz)) {
+            vz <- v
+            vz$bound[nz] <- "Z"
+            fit <- .asrreduce(object, vz, c(codes, "Z"), own, trace, envir, warn = FALSE)
+            rz <- intersect(attr(fit, "removed"), rownames(v)[nz])
+            if (length(rz) == 0 || fit$loglik >= object$loglik - ztol) {
+                attr(fit, "near.zero") <- rz
+                return(fit)
+            }
+            warning(sprintf(paste("removing the near-zero component(s) %s lowers the REML",
+                                  "log-likelihood by %.4f; they are kept"),
+                            paste(rz, collapse = ", "), object$loglik - fit$loglik),
+                    call. = FALSE)
+        }
+    }
+    fit <- .asrreduce(object, v, codes, own, trace, envir)
+    attr(fit, "near.zero") <- character(0)
+    fit
+}
+
+.asrreduce <- function(object, v, codes, own, trace, envir, warn = TRUE) {
     rand <- object$formulae$random
     if (is.null(rand)) rand <- object$call$random
     labels <- attr(stats::terms(stats::as.formula(rand)), "term.labels")
@@ -248,7 +293,7 @@ asrreduce <- function(object, codes = c("B", "S"), own = NULL, trace = TRUE,
                     paste(new, collapse = ", "),
                     "; use asrrefit() and asrreduce() again if needed")
     }
-    if (fit$loglik < object$loglik - 1e-3)
+    if (warn && fit$loglik < object$loglik - 1e-3)
         warning(sprintf(paste("the reduced fit has a lower REML log-likelihood (%.4f)",
                               "than the full fit (%.4f)"), fit$loglik, object$loglik),
                 call. = FALSE)

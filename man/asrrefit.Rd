@@ -20,7 +20,9 @@ asrreduce(
   codes = c("B", "S"),
   own = NULL,
   trace = TRUE,
-  envir = parent.frame()
+  envir = parent.frame(),
+  zero = 0.1,
+  ztol = 0.001
 )
 }
 \arguments{
@@ -50,13 +52,24 @@ reduced fit}
 of \code{own()} variance functions made by \code{\link{ownfun}} whose
 parameters are coefficients of a basis, each with the name of the
 argument holding the basis, for example \code{c(vh = "Bs")}}
+
+\item{zero}{for \code{asrreduce}, variances constrained positive
+(bound code \code{"P"}) with a z-ratio below \code{zero} are treated as
+on the boundary and removed with them, provided the REML log-likelihood
+of the reduced fit is within \code{ztol} of that of the full fit;
+\code{NULL} or \code{0} turns this off}
+
+\item{ztol}{the largest fall in the REML log-likelihood accepted when
+near-zero variances are removed}
 }
 \value{
 The refitted \code{asreml} object.  For \code{asrrefit} the
 attribute \code{"refit"} is a data frame of the REML log-likelihood and
 the number of parameters on the boundary after each refit; for
 \code{asrreduce} the attribute \code{"removed"} lists the components
-removed and the component \code{call} the reduced model.
+removed, \code{"near.zero"} those of them removed as near-zero
+variances rather than boundary components, and the component
+\code{call} the reduced model.
 }
 \description{
 Release, or remove, variance components on the boundary of an asreml fit
@@ -129,6 +142,14 @@ in the reduced fit that was not there in the full fit, a message says
 so (with \code{trace = TRUE}), and \code{asrrefit} and
 \code{asrreduce} can be applied again.  A warning is given if the
 REML log-likelihood of the reduced fit is below that of the full fit.
+asreml can leave a variance that is effectively zero constrained
+positive rather than on the boundary (for example a variance of 6.7
+among others of order \eqn{10^4}, with z-ratio 0.03); in a conditional
+AIC it then counts as an estimated parameter.  By default
+(\code{zero = 0.1}) such variances, those with z-ratio below
+\code{zero}, are removed too, as long as this leaves the REML
+log-likelihood unchanged (within \code{ztol}); otherwise they are
+kept, with a warning.
 Components that are zero
 contribute nothing to the log-likelihood, and parameters on the boundary
 are not counted in information criteria such as those of
