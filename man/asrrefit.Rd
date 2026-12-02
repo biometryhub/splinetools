@@ -19,14 +19,15 @@ asrreduce(
   object,
   codes = c("B", "S"),
   own = NULL,
-  free = 0.02,
+  trace = TRUE,
   envir = parent.frame()
 )
 }
 \arguments{
 \item{object}{a fitted \code{asreml} object}
 
-\item{free}{the value at which parameters on the boundary are restarted}
+\item{free}{the value at which \code{asrrefit} restarts parameters on
+the boundary}
 
 \item{tol}{the improvement in the REML log-likelihood below which
 \code{asrrefit} stops}
@@ -37,7 +38,9 @@ asrreduce(
 which each is released alone when releasing them together fails to
 improve the fit}
 
-\item{trace}{if \code{TRUE}, report each refit}
+\item{trace}{if \code{TRUE}, \code{asrrefit} reports each refit, and
+\code{asrreduce} reports components that reach the boundary in the
+reduced fit}
 
 \item{envir}{the environment in which the model is refitted}
 
@@ -115,10 +118,18 @@ the \code{mbf} list of the call is changed to use it, and an
 estimates.  The \code{mbf} list must be written in the call (as
 \code{asreml} requires).  For other structured terms with parameters on
 the boundary, the model may need simplifying by hand.  The reduced model is
-refitted from the estimates of the full one, followed by
-\code{asrrefit} in case a further component reaches the boundary; a
-warning is given if its REML log-likelihood is still below that of the
-full fit.  Components that are zero
+refitted once from the estimates of the full one (with up to three
+further refits from its own estimates if it has not converged).
+Parameters on the boundary that are not removed keep their values and
+stay fixed, as in the full fit; nothing is released, so apply
+\code{asrrefit} first.  \code{asrreduce} does not call \code{asrrefit}:
+releasing parameters refits the model once for each of them, which
+can take hours in large models.  If a component reaches the boundary
+in the reduced fit that was not there in the full fit, a message says
+so (with \code{trace = TRUE}), and \code{asrrefit} and
+\code{asrreduce} can be applied again.  A warning is given if the
+REML log-likelihood of the reduced fit is below that of the full fit.
+Components that are zero
 contribute nothing to the log-likelihood, and parameters on the boundary
 are not counted in information criteria such as those of
 \code{lmmtools::icREML}, so the reduced fit is the same model without

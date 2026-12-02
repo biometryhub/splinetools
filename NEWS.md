@@ -36,6 +36,10 @@
   smoothing parameter wrongly on the boundary then reaches the maximum.
   This costs one refit per boundary parameter, so it is done only when at
   most `maxalone` (default 10) are on the boundary.
+  `asrreduce()` refits the reduced model once from the full fit's estimates,
+  keeping its other boundary parameters fixed, and no longer calls
+  `asrrefit()` (which could take hours on large models); it reports
+  components that newly reach the boundary.  Its `free` argument is gone.
 * `predcoef()` finds the terms of the factor wherever it appears in a term
   name, so it also works with factor analytic forms such as
   `str(~ mbf(as):Gen + mbf(dummy):Gen, ~ rr(8, 2):id(Gen))`.

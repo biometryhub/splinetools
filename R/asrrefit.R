@@ -58,10 +58,18 @@
 ##' estimates.  The \code{mbf} list must be written in the call (as
 ##' \code{asreml} requires).  For other structured terms with parameters on
 ##' the boundary, the model may need simplifying by hand.  The reduced model is
-##' refitted from the estimates of the full one, followed by
-##' \code{asrrefit} in case a further component reaches the boundary; a
-##' warning is given if its REML log-likelihood is still below that of the
-##' full fit.  Components that are zero
+##' refitted once from the estimates of the full one (with up to three
+##' further refits from its own estimates if it has not converged).
+##' Parameters on the boundary that are not removed keep their values and
+##' stay fixed, as in the full fit; nothing is released, so apply
+##' \code{asrrefit} first.  \code{asrreduce} does not call \code{asrrefit}:
+##' releasing parameters refits the model once for each of them, which
+##' can take hours in large models.  If a component reaches the boundary
+##' in the reduced fit that was not there in the full fit, a message says
+##' so (with \code{trace = TRUE}), and \code{asrrefit} and
+##' \code{asrreduce} can be applied again.  A warning is given if the
+##' REML log-likelihood of the reduced fit is below that of the full fit.
+##' Components that are zero
 ##' contribute nothing to the log-likelihood, and parameters on the boundary
 ##' are not counted in information criteria such as those of
 ##' \code{lmmtools::icREML}, so the reduced fit is the same model without
@@ -76,14 +84,17 @@
 ##'
 ##' @title Release or remove variance components on the boundary
 ##' @param object a fitted \code{asreml} object
-##' @param free the value at which parameters on the boundary are restarted
+##' @param free the value at which \code{asrrefit} restarts parameters on
+##' the boundary
 ##' @param tol the improvement in the REML log-likelihood below which
 ##' \code{asrrefit} stops
 ##' @param maxpass the maximum number of refits
 ##' @param maxalone the largest number of parameters on the boundary for
 ##' which each is released alone when releasing them together fails to
 ##' improve the fit
-##' @param trace if \code{TRUE}, report each refit
+##' @param trace if \code{TRUE}, \code{asrrefit} reports each refit, and
+##' \code{asrreduce} reports components that reach the boundary in the
+##' reduced fit
 ##' @param codes the bound codes treated as removable by \code{asrreduce}
 ##' @param own for \code{asrreduce}, a named character vector: the names
 ##' of \code{own()} variance functions made by \code{\link{ownfun}} whose
@@ -168,7 +179,7 @@ asrrefit <- function(object, free = 0.02, tol = 1e-3, maxpass = 5, maxalone = 10
 
 ##' @rdname asrrefit
 ##' @export
-asrreduce <- function(object, codes = c("B", "S"), own = NULL, free = 0.02,
+asrreduce <- function(object, codes = c("B", "S"), own = NULL, trace = TRUE,
                       envir = parent.frame()) {
     v <- .asrvarcomp(object)
     rand <- object$formulae$random
@@ -177,9 +188,11 @@ asrreduce <- function(object, codes = c("B", "S"), own = NULL, free = 0.02,
     red <- .reducedterms(labels, rownames(v), v$bound, codes)
     cl <- as.list(object$call)
     removed <- red$removed
-    if (length(red$removed) > 0)
-        cl$random <- stats::as.formula(paste("~", paste(red$labels, collapse = " + ")),
-                                       env = envir)
+    if (length(red$removed) > 0) {
+        ## every random term removed: a model without random terms
+        cl$random <- if (length(red$labels) == 0) NULL else
+            stats::as.formula(paste("~", paste(red$labels, collapse = " + ")), env = envir)
+    }
     ## own() variance functions whose parameters are coefficients of a basis
     ownobj <- character(0)
     for (fname in names(own)) {
@@ -201,7 +214,13 @@ asrreduce <- function(object, codes = c("B", "S"), own = NULL, free = 0.02,
         return(object)
     }
     ## starting values: the estimates of the full fit, matched by name,
-    ## except for the parameters of reduced own() terms (set by their init)
+    ## except for the parameters of reduced own() terms (set by their init).
+    ## Their constraints are kept too, so parameters on the boundary that
+    ## are not removed (in structured terms) stay fixed there, as in the
+    ## full fit: the reduced fit is the full model without the removed
+    ## components.  Nothing is released here: that is asrrefit's job, and
+    ## releasing (refitting once per parameter) can take hours in large
+    ## models.
     cl$G.param <- NULL
     cl$R.param <- NULL
     cl$start.values <- TRUE
@@ -211,8 +230,6 @@ asrreduce <- function(object, codes = c("B", "S"), own = NULL, free = 0.02,
     use <- !is.na(m) & !.ownrows(sv$Component, ownobj)
     sv$Value[use] <- old$Value[m[use]]
     sv$Constraint[use] <- old$Constraint[m[use]]
-    sv$Value[sv$Constraint == "B"] <- free
-    sv$Constraint[sv$Constraint == "B"] <- "P"
     cl$start.values <- NULL
     cl$G.param <- sv
     cl$R.param <- sv
@@ -222,8 +239,15 @@ asrreduce <- function(object, codes = c("B", "S"), own = NULL, free = 0.02,
         fit <- .asrfit(fit, .asrstart(fit, envir), envir)
         k <- k + 1
     }
-    ## a component may reach the boundary in the reduced fit: release it
-    fit <- asrrefit(fit, free = free, trace = FALSE, envir = envir)
+    if (trace) {
+        vr <- .asrvarcomp(fit)
+        new <- setdiff(rownames(vr)[vr$bound %in% codes],
+                       rownames(v)[v$bound %in% codes])
+        if (length(new))
+            message("on the boundary in the reduced fit, not in the full fit: ",
+                    paste(new, collapse = ", "),
+                    "; use asrrefit() and asrreduce() again if needed")
+    }
     if (fit$loglik < object$loglik - 1e-3)
         warning(sprintf(paste("the reduced fit has a lower REML log-likelihood (%.4f)",
                               "than the full fit (%.4f)"), fit$loglik, object$loglik),
